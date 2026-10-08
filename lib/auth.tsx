@@ -141,6 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('gems_tenant');
     localStorage.removeItem('gems_branch');
     localStorage.removeItem('gems_active_branch');
+    apiCache.clear();
     setUser(null);
     setTenant(null);
     setBranch(null);
