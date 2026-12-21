@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Package, ShoppingCart, Truck, Calculator,
   Users, UserCheck, BarChart2, Store, Settings, Building2, UserCircle,
   X, Monitor, TrendingUp, CreditCard, ChevronDown,
-  MessageCircle, CheckSquare, Wrench, ShoppingBag, BookOpen, History, Wallet, MessageSquare, Briefcase, HardHat, ClipboardList, FileSignature, Hammer, Tag, RotateCcw, Star, CalendarDays, ClipboardCheck,
+  MessageCircle, CheckSquare, Wrench, ShoppingBag, BookOpen, History, Wallet, MessageSquare, Briefcase, HardHat, ClipboardList, FileSignature, Hammer, Tag, RotateCcw, Star, CalendarDays, ClipboardCheck, Lightbulb,
 } from 'lucide-react';
 import { isNavAllowed, PRODUCT_MODE, PRODUCT_LABELS } from '@/lib/productMode';
 import { ACCOUNTING_SECTIONS } from '@/lib/accountingNav';
@@ -170,6 +170,7 @@ const navGroups = [
   {
     label: 'Reports',
     items: [
+      { href: '/insights', label: 'Business analysis', icon: Lightbulb, roles: ['business_owner', 'branch_manager'], permission: 'reports.view' },
       { href: '/reports', label: 'Reports', icon: BarChart2, roles: ['business_owner', 'accountant'], permission: 'reports.view' },
     ],
   },
@@ -214,6 +215,7 @@ export default function Sidebar({ open, onClose, collapsed }: Props) {
     '/inventory': 'inventory',
     '/pos': 'pos',
     '/reports': 'reports',
+    '/insights': 'reports',
     '/store-settings': 'online_storefront',
     '/projects': 'projects',
     '/contracts': 'projects',
