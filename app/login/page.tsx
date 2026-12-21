@@ -1,9 +1,10 @@
 'use client';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useAuth } from '@/lib/auth';
+import { useAuth, type TwoFactorChallenge } from '@/lib/auth';
+import api from '@/lib/api';
 import {
-  Mail, Lock, Eye, EyeOff, Loader2, ArrowRight,
+  Mail, Lock, Eye, EyeOff, Loader2, ArrowRight, ArrowLeft, KeyRound,
   Package, Shield, Sparkles, CheckCircle2, ChevronRight,
 } from 'lucide-react';
 
@@ -17,7 +18,7 @@ const DEMO_ACCOUNTS = [
 ];
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, verifyTwoFactor } = useAuth();
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw]     = useState(false);
@@ -26,28 +27,87 @@ export default function LoginPage() {
   const [loading, setLoading]   = useState(false);
   const [mounted, setMounted]   = useState(false);
   const [demoEnabled, setDemoEnabled] = useState(false);
+  // Second step, once the password is accepted on a two-factor account.
+  const [challenge, setChallenge] = useState<TwoFactorChallenge | null>(null);
+  const [code, setCode]               = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [info, setInfo]               = useState('');
+  const [cooldown, setCooldown]       = useState(0);
 
   useEffect(() => {
     const t = setTimeout(() => setMounted(true), 60);
-    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/login-config`)
-      .then(r => r.json())
-      .then(d => setDemoEnabled(d?.data?.show_demo_accounts ?? false))
+    // The api client's base URL already ends in /api.
+    api.get('/auth/login-config')
+      .then(r => setDemoEnabled(r.data?.data?.show_demo_accounts ?? false))
       .catch(() => {});
     return () => clearTimeout(t);
   }, []);
+
+  // Count down until another text/email code may be asked for.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown(c => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      await login(email, password);
+      const r = await login(email, password);
+      if (r.challenge) {
+        setChallenge(r.challenge); setCode(''); setUseRecovery(false); setInfo('');
+        setCooldown(r.challenge.method === 'totp' ? 0 : r.challenge.resendIn || 30);
+        if (r.challenge.sendFailed) setError(r.challenge.message || 'We could not send your code. Try again shortly, or use a recovery code.');
+      }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid email or password.');
     } finally {
       setLoading(false);
     }
   };
+
+  const handleCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!challenge) return;
+    setError('');
+    setLoading(true);
+    try {
+      await verifyTwoFactor(challenge.token, useRecovery ? { recovery_code: code.trim() } : { code: code.trim() });
+    } catch (err: any) {
+      const msg = err.response?.data?.message || 'That code did not work. Please try again.';
+      setError(msg);
+      // The pass lasts five minutes; once it has lapsed, start over.
+      if (err.response?.status === 401 && /sign-in has expired|sign in again/i.test(msg)) setChallenge(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resend = async () => {
+    if (!challenge || cooldown > 0) return;
+    setError(''); setInfo('');
+    try {
+      const r = await api.post('/auth/2fa/resend', { challenge_token: challenge.token });
+      setInfo(r.data.message || 'A new code is on its way.');
+      setCooldown(r.data.data?.resend_in || 30);
+      setCode('');
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Could not send a new code.');
+      if (err.response?.data?.data?.resend_in) setCooldown(err.response.data.data.resend_in);
+      if (err.response?.status === 401) setChallenge(null);
+    }
+  };
+
+  const backToPassword = () => { setChallenge(null); setCode(''); setError(''); setInfo(''); };
+
+  const sentBy = challenge?.method === 'sms' ? 'text message' : 'email';
+  const codeHint = useRecovery
+    ? 'Enter one of the recovery codes you saved when you turned on two-factor sign-in.'
+    : challenge?.method === 'totp'
+      ? 'Open your authenticator app and enter the 6-digit code for GEMS.'
+      : `We sent a 6-digit code by ${sentBy} to ${challenge?.destination || 'you'}. It expires in 10 minutes.`;
 
   return (
     <>
@@ -160,9 +220,9 @@ export default function LoginPage() {
 
             {/* Heading */}
             <div className="mb-7 fu fu2">
-              <h1 className="text-2xl font-bold text-white tracking-tight">Welcome back</h1>
+              <h1 className="text-2xl font-bold text-white tracking-tight">{challenge ? 'Check your code' : 'Welcome back'}</h1>
               <p className="text-white/45 text-sm mt-1 leading-relaxed">
-                Sign in to access your business workspace.
+                {challenge ? 'One more step to keep your account safe.' : 'Sign in to access your business workspace.'}
               </p>
             </div>
 
@@ -175,7 +235,72 @@ export default function LoginPage() {
               </div>
             )}
 
+            {/* Second step: the code */}
+            {challenge && (
+              <form onSubmit={handleCode} className="space-y-4">
+                <div className="flex items-start gap-3 px-4 py-3 rounded-xl text-sm text-white/75"
+                  style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)' }}>
+                  <KeyRound className="w-4 h-4 mt-0.5 shrink-0 text-white/60" />
+                  <span>{codeHint}</span>
+                </div>
+                {info && !error && (
+                  <div role="status" className="px-4 py-2.5 rounded-xl text-sm"
+                    style={{ background: 'rgba(16,185,129,0.14)', border: '1px solid rgba(16,185,129,0.35)', color: '#a7f3d0' }}>
+                    {info}
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <label htmlFor="code" className="block text-[11px] font-semibold text-white/50 uppercase tracking-wider">
+                    {useRecovery ? 'Recovery code' : challenge.method === 'totp' ? 'Authentication code' : `Code from your ${sentBy}`}
+                  </label>
+                  <input
+                    id="code"
+                    autoFocus
+                    required
+                    inputMode={useRecovery ? 'text' : 'numeric'}
+                    autoComplete="one-time-code"
+                    maxLength={useRecovery ? 12 : 6}
+                    placeholder={useRecovery ? 'XXXXX-XXXXX' : '000000'}
+                    value={code}
+                    onChange={e => setCode(useRecovery ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="glass-input w-full h-12 px-4 rounded-xl text-center text-xl font-bold tracking-[0.3em] placeholder:tracking-normal"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading || code.trim().length < (useRecovery ? 10 : 6)}
+                  className="glass-btn w-full h-12 rounded-xl disabled:opacity-50 disabled:pointer-events-none text-white font-semibold text-sm flex items-center justify-center gap-2"
+                >
+                  {loading
+                    ? <><Loader2 className="w-4 h-4 animate-spin" /> Checking…</>
+                    : <>Verify and sign in <ArrowRight className="w-4 h-4" /></>
+                  }
+                </button>
+                {challenge.method !== 'totp' && !useRecovery && (
+                  <p className="text-center text-xs text-white/40">
+                    Didn&apos;t get it?{' '}
+                    <button type="button" onClick={resend} disabled={cooldown > 0}
+                      className="font-semibold text-white/75 hover:text-white disabled:text-white/30 transition-colors">
+                      {cooldown > 0 ? `Send again in ${cooldown}s` : 'Send a new code'}
+                    </button>
+                  </p>
+                )}
+                <div className="flex items-center justify-between text-xs">
+                  <button type="button" onClick={backToPassword} className="inline-flex items-center gap-1 text-white/45 hover:text-white/80 transition-colors">
+                    <ArrowLeft className="w-3.5 h-3.5" /> Back
+                  </button>
+                  <button type="button" onClick={() => { setUseRecovery(v => !v); setCode(''); setError(''); }}
+                    className="font-semibold text-white/60 hover:text-white transition-colors">
+                    {useRecovery
+                      ? (challenge.method === 'totp' ? 'Use my authenticator app' : `Use the code from my ${sentBy}`)
+                      : 'Use a recovery code instead'}
+                  </button>
+                </div>
+              </form>
+            )}
+
             {/* Form */}
+            {!challenge && (
             <form onSubmit={handleSubmit} className="space-y-4 fu fu3">
 
               <div className="space-y-1.5">
@@ -241,17 +366,18 @@ export default function LoginPage() {
                 }
               </button>
             </form>
-
-            {/* Divider */}
-            <div className="flex items-center gap-3 my-5">
-              <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.1)' }} />
-              <span className="text-xs text-white/30">or</span>
-              <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.1)' }} />
-            </div>
+            )}
 
             {/* Demo accounts — only shown when platform admin enables it */}
-            {demoEnabled && (
+            {demoEnabled && !challenge && (
             <div className="fu fu4">
+              {/* Divider */}
+              <div className="flex items-center gap-3 my-5">
+                <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.1)' }} />
+                <span className="text-xs text-white/30">or</span>
+                <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.1)' }} />
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowDemo(v => !v)}
