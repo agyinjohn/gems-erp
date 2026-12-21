@@ -70,6 +70,7 @@ export default function PlatformSettingsPage() {
   const [marketplaceCommissionPct, setMarketplaceCommissionPct] = useState(5);
   const [smsSenderId, setSmsSenderId] = useState('GEMS');
   const [mnotifyKey, setMnotifyKey] = useState('');
+  const [gthinkKey, setGthinkKey] = useState('');
   const [providerBalance, setProviderBalance] = useState<any>(null);
   const [smsBundles, setSmsBundles] = useState<{ label: string; credits: number; price: number }[]>([
     { label: 'Starter',  credits: 100,  price: 15 },
@@ -102,6 +103,7 @@ export default function PlatformSettingsPage() {
         setMarketplaceCommissionPct(s.marketplace_commission_pct ?? 5);
         setSmsSenderId(s.sms_sender_id ?? 'GEMS');
         setMnotifyKey(s.mnotify_api_key ?? '');
+        setGthinkKey(s.gthink_api_key ?? '');
         if (Array.isArray(s.sms_bundles) && s.sms_bundles.length) setSmsBundles(s.sms_bundles);
         if (s.feature_flags) setFlags(s.feature_flags);
         if (s.plans) {
@@ -139,6 +141,7 @@ export default function PlatformSettingsPage() {
         marketplace_commission_pct: marketplaceCommissionPct,
         sms_sender_id: smsSenderId,
         mnotify_api_key: mnotifyKey,
+        gthink_api_key: gthinkKey,
         sms_bundles: smsBundles,
         plans: plansPayload, feature_flags: flags,
       });
@@ -327,15 +330,29 @@ export default function PlatformSettingsPage() {
           <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-8">
             <div>
               <h2 className="font-bold text-gray-900 mb-0.5">SMS & Messaging</h2>
-              <p className="text-sm text-gray-400">Configure the mNotify gateway, default sender ID and credit bundles tenants can purchase.</p>
+              <p className="text-sm text-gray-400">Configure the SMS and email gateway, default sender ID and credit bundles tenants can purchase.</p>
             </div>
 
             {/* Gateway credentials */}
             <div className="space-y-5">
               <h3 className="font-semibold text-gray-800 border-b border-gray-100 pb-2">Gateway credentials</h3>
+              <div className="max-w-2xl">
+                <label className="form-label">Gthink API key</label>
+                <input
+                  className="form-input font-mono text-sm"
+                  value={gthinkKey}
+                  onChange={e => setGthinkKey(e.target.value)}
+                  placeholder="gth_live_… or gth_test_…"
+                  autoComplete="off"
+                />
+                <p className="text-xs text-gray-400 mt-1.5">
+                  Once set, every text (staff alerts, customer messages, sign-in codes, campaigns) and every email GEMS sends itself goes through Gthink.
+                  A <span className="font-mono">gth_test_</span> key sends nothing for real. Leave the masked value to keep the current key; clear it to go back to mNotify and Gmail.
+                </p>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-2xl">
                 <div>
-                  <label className="form-label">mNotify API key</label>
+                  <label className="form-label">mNotify API key{gthinkKey ? <span className="ml-1.5 text-[11px] font-normal text-gray-400">(not used while Gthink is set)</span> : null}</label>
                   <input
                     className="form-input font-mono text-sm"
                     value={mnotifyKey}
@@ -368,6 +385,8 @@ export default function PlatformSettingsPage() {
                       ? <span className="text-gray-400 text-sm">Not checked yet</span>
                       : providerBalance.configured === false
                         ? <span className="text-amber-600 text-sm font-medium">No API key set</span>
+                      : providerBalance.provider === 'gthink'
+                        ? <span className="text-sm text-gray-700">Sent through Gthink{providerBalance.mode === 'test' ? ' (test mode)' : ''}: no balance to show</span>
                         : <span className="font-semibold text-gray-900">{providerBalance.balance ?? 'Unknown'} credits</span>}
                   </div>
                   <button
@@ -428,7 +447,7 @@ export default function PlatformSettingsPage() {
 
             <div className="flex items-start gap-3 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 text-sm text-blue-700 max-w-2xl">
               <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              <span>SMS is sent through your mNotify account. Tenants buy credits from you and spend them per message segment. Without an API key, SMS is stubbed — OTP codes print to the server console only.</span>
+              <span>SMS is sent through Gthink when its key is set, otherwise through your mNotify account. Tenants buy credits from you and spend them per message segment. Without either key, SMS is stubbed — OTP codes print to the server console only.</span>
             </div>
           </div>
         )}
