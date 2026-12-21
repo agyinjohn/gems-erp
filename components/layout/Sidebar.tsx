@@ -191,7 +191,7 @@ const navGroups = [
       { href: '/users', label: 'Users', icon: Settings, roles: ['business_owner'], permission: 'users.manage' },
       { href: '/billing', label: 'Billing', icon: Calculator, roles: ['business_owner'], permission: 'billing.view' },
       { href: '/activity', label: 'Activity Log', icon: BarChart2, roles: ['business_owner'], permission: null },
-      { href: '/data', label: 'Import & export', icon: Database, roles: ['business_owner'], permission: null },
+      { href: '/data', label: 'Import & export', icon: Database, roles: ['business_owner', 'accountant', 'hr_manager'], permission: null },
     ],
   },
 ];
