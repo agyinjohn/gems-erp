@@ -29,7 +29,7 @@ const CHANNELS: { key: Channel; label: string; icon: typeof Bell }[] = [
   { key: 'email', label: 'Email', icon: Mail },
   { key: 'sms', label: 'Text', icon: MessageSquare },
 ];
-const ORDER = ['sales', 'stock', 'procurement', 'hr', 'work', 'billing'];
+const ORDER = ['sales', 'stock', 'procurement', 'hr', 'work', 'projects', 'finance', 'billing', 'security'];
 const card = 'bg-white rounded-xl border border-gray-100 shadow-sm';
 
 function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
@@ -126,13 +126,13 @@ export default function NotificationSettingsPage() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-gray-800">{ev.label}</p>
                       <p className="text-xs text-gray-500 mt-0.5">{ev.hint}</p>
-                      {ev.paid_by === 'gems' && <p className="text-[11px] text-gray-400 mt-1">Texts for billing are free; GEMS pays for them.</p>}
+                      {ev.paid_by === 'gems' && <p className="text-[11px] text-gray-400 mt-1">Texts for these are free; GEMS pays for them.</p>}
                     </div>
                     <div className="flex gap-2">
                       {CHANNELS.map(ch => {
                         const locked = ev.locked.includes(ch.key);
                         return (
-                          <div key={ch.key} className="w-14 flex flex-col items-center gap-1" title={locked ? 'Always on for billing' : undefined}>
+                          <div key={ch.key} className="w-14 flex flex-col items-center gap-1" title={locked ? 'Always on' : undefined}>
                             <span className="sm:hidden text-[10px] font-semibold uppercase text-gray-400">{ch.label}</span>
                             <div className="relative">
                               <Switch on={ev.channels[ch.key]} disabled={locked}
@@ -209,7 +209,7 @@ export default function NotificationSettingsPage() {
           )}
           {!s.staff_sms_alerts && businessTextsWanted && (
             <p className="text-xs text-amber-700 px-1">
-              {s.is_owner ? 'Staff texts are off' : 'The business owner has turned off staff texts'}, so only billing texts will be sent.
+              {s.is_owner ? 'Staff texts are off' : 'The business owner has turned off staff texts'}, so only billing and account security texts will be sent.
             </p>
           )}
         </div>
