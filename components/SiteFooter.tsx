@@ -1,6 +1,10 @@
+'use client';
+import { useSiteContact } from '@/lib/siteContact';
 import { Shield, Zap, Globe, BarChart2 } from 'lucide-react';
 
 export default function SiteFooter() {
+  // The support email and phone set in Platform → Settings.
+  const site = useSiteContact();
   return (
     <footer className="bg-gray-900 text-white">
 
@@ -51,7 +55,7 @@ export default function SiteFooter() {
               {[
                 { label: 'Facebook',  href: 'https://www.facebook.com/share/1DkjiyTDzC/',   path: 'M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z' },
                 { label: 'Instagram', href: 'https://www.instagram.com/gthink_company_ltd', path: 'M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37zm1.5-4.87h.01M6.5 19.5h11a3 3 0 003-3v-11a3 3 0 00-3-3h-11a3 3 0 00-3 3v11a3 3 0 003 3z' },
-                { label: 'WhatsApp',  href: 'https://wa.me/233241550366',                   path: 'M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z' },
+                ...(site.phone ? [{ label: 'WhatsApp',  href: `https://wa.me/${site.whatsapp}`,                   path: 'M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z' }] : []),
                 { label: 'Website',   href: 'https://gthink-a.vercel.app/',                 path: 'M12 2a10 10 0 100 20A10 10 0 0012 2zm0 0c-2.5 2.5-4 6-4 10s1.5 7.5 4 10m0-20c2.5 2.5 4 6 4 10s-1.5 7.5-4 10M2 12h20' },
               ].map(s => (
                 <a key={s.label} href={s.href} target="_blank" rel="noreferrer" aria-label={s.label}
@@ -107,8 +111,8 @@ export default function SiteFooter() {
             <h4 className="text-xs font-bold text-white uppercase tracking-widest mb-5 pb-3 border-b border-gray-700">Support</h4>
             <ul className="space-y-3 mb-8">
               {[
-                { icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z', text: 'gthinkcompanylimited@gmail.com', href: 'mailto:gthinkcompanylimited@gmail.com' },
-                { icon: 'M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z', text: '+233 241 550 366 · +233 256 791 600', href: 'tel:+233241550366' },
+                { icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z', text: site.email, href: `mailto:${site.email}` },
+                ...(site.phone ? [{ icon: 'M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z', text: site.phoneDisplay, href: `tel:${site.phone}` }] : []),
                 { icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z', text: 'Mon – Fri, 8am – 6pm GMT', href: null },
               ].map((item, i) => (
                 <li key={i} className="flex items-center gap-3">

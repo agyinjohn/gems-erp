@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Package, ArrowRight, CheckCircle } from 'lucide-react';
+import { SupportEmailLink } from '@/components/site/SupportLinks';
 
 export const metadata = { title: 'Partners — GEMS by GTHINK' };
 
@@ -99,10 +100,10 @@ export default function PartnersPage() {
       <section className="py-16 px-6 text-center">
         <h2 className="text-2xl font-extrabold text-gray-900 mb-4">Ready to become a partner?</h2>
         <p className="text-gray-500 mb-8 max-w-xl mx-auto">Get in touch with our partnerships team and we will find the best way to work together.</p>
-        <a href="mailto:gthinkcompanylimited@gmail.com?subject=Partnership Enquiry"
+        <SupportEmailLink subject="Partnership Enquiry" label={null}
           className="inline-flex items-center gap-2 bg-[#0D3B6E] hover:bg-[#1A5294] text-white font-bold px-8 py-3.5 rounded-xl transition-colors">
           Apply to Partner <ArrowRight className="w-4 h-4" />
-        </a>
+        </SupportEmailLink>
       </section>
 
       <div className="bg-gray-900 text-center py-4">

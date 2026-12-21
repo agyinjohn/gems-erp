@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Package, Shield, Settings, BarChart2, Sliders, Globe, RefreshCw, Mail, Phone, Cookie } from 'lucide-react';
+import { SupportEmailLink, SupportPhoneLink } from '@/components/site/SupportLinks';
 import SiteFooter from '@/components/SiteFooter';
 
 export const metadata = { title: 'Cookie Policy — GEMS by GTHINK' };
@@ -302,14 +303,14 @@ export default function CookiesPage() {
               <h3 className="font-extrabold text-lg mb-2">Questions about cookies?</h3>
               <p className="text-blue-200 text-sm mb-5">Our team is happy to help clarify anything in this Cookie Policy.</p>
               <div className="flex flex-col sm:flex-row gap-3">
-                <a href="mailto:gthinkcompanylimited@gmail.com"
+                <SupportEmailLink
                   className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors">
-                  <Mail className="w-4 h-4" /> gthinkcompanylimited@gmail.com
-                </a>
-                <a href="tel:+233241550366"
+                  <Mail className="w-4 h-4" /> 
+                </SupportEmailLink>
+                <SupportPhoneLink
                   className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors">
-                  <Phone className="w-4 h-4" /> +233 241 550 366
-                </a>
+                  <Phone className="w-4 h-4" /> 
+                </SupportPhoneLink>
               </div>
             </div>
 

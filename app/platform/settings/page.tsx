@@ -76,6 +76,7 @@ export default function PlatformSettingsPage() {
   // Platform identity
   const [platformName, setPlatformName]     = useState('GEMS');
   const [supportEmail, setSupportEmail]     = useState('support@gthink.com');
+  const [supportPhone, setSupportPhone]     = useState('');
   const [platformLogo, setPlatformLogo]     = useState('');
 
   // Payment gateway
@@ -115,6 +116,7 @@ export default function PlatformSettingsPage() {
         setAutoRenew(s.auto_renew_default ?? true);
         setPlatformName(s.platform_name ?? 'GEMS');
         setSupportEmail(s.support_email ?? 'support@gthink.com');
+        setSupportPhone(s.support_phone ?? '');
         setPlatformLogo(s.platform_logo ?? '');
         setPaystackPublic(s.paystack_public_key ?? '');
         setPaystackSecret(s.paystack_secret_key ?? '');
@@ -157,7 +159,7 @@ export default function PlatformSettingsPage() {
       );
       await api.put('/platform/settings', {
         trial_days: trialDays, grace_days: graceDays, currency, auto_renew_default: autoRenew,
-        platform_name: platformName, support_email: supportEmail, platform_logo: platformLogo,
+        platform_name: platformName, support_email: supportEmail, support_phone: supportPhone, platform_logo: platformLogo,
         paystack_public_key: paystackPublic, paystack_secret_key: paystackSecret, paystack_webhook_url: webhookUrl,
         paystack_virtual_terminal_code: vtCode, paystack_terminal_whatsapp: vtWhatsapp,
         trial_warning_days: trialWarnDays, expiry_alert_days: expiryAlertDays,
@@ -170,8 +172,8 @@ export default function PlatformSettingsPage() {
         plans: plansPayload, feature_flags: flags,
       });
       toast.success('Settings saved');
-    } catch {
-      toast.error('Failed to save settings');
+    } catch (e: unknown) {
+      toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Failed to save settings');
     } finally {
       setSaving(false);
     }
@@ -539,7 +541,13 @@ export default function PlatformSettingsPage() {
                 <label className="form-label">Support Email</label>
                 <input type="email" className="form-input" value={supportEmail}
                   onChange={e => setSupportEmail(e.target.value)} />
-                <p className="text-xs text-gray-400 mt-1.5">Shown to tenants on billing and support pages.</p>
+                <p className="text-xs text-gray-400 mt-1.5">Shown to tenants on billing and support pages, and on the public website. Messages sent from the website&apos;s contact form arrive here.</p>
+              </div>
+              <div>
+                <label className="form-label">Support Phone</label>
+                <input type="tel" className="form-input" placeholder="e.g. 024 155 0366 or +233 24 155 0366" value={supportPhone}
+                  onChange={e => setSupportPhone(e.target.value)} />
+                <p className="text-xs text-gray-400 mt-1.5">Shown on the public website for calls, SMS and WhatsApp. Texts sent from the website&apos;s contact form go to this number. Leave it empty to hide the phone options and receive every website message by email.</p>
               </div>
               <div>
                 <label className="form-label">Logo URL</label>
