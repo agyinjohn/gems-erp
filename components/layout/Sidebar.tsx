@@ -8,6 +8,8 @@ import {
   Users, UserCheck, BarChart2, Store, Settings, Building2, UserCircle,
   X, Monitor, TrendingUp, CreditCard, ChevronDown,
   MessageCircle, CheckSquare, Wrench, ShoppingBag, BookOpen, History, Wallet, MessageSquare, Briefcase, HardHat, ClipboardList, FileSignature, Hammer, Tag, RotateCcw, Star, CalendarDays, ClipboardCheck, Lightbulb,
+  MessagesSquare,
+  Database,
 } from 'lucide-react';
 import { isNavAllowed, PRODUCT_MODE, PRODUCT_LABELS } from '@/lib/productMode';
 import { ACCOUNTING_SECTIONS } from '@/lib/accountingNav';
@@ -83,6 +85,7 @@ const navGroups = [
     label: null,
     items: [
       { href: '/tasks', label: 'My Tasks', icon: CheckSquare, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
+      { href: '/team', label: 'Team', icon: MessagesSquare, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
     ],
   },
   {
@@ -184,6 +187,7 @@ const navGroups = [
       { href: '/users', label: 'Users', icon: Settings, roles: ['business_owner'], permission: 'users.manage' },
       { href: '/billing', label: 'Billing', icon: Calculator, roles: ['business_owner'], permission: 'billing.view' },
       { href: '/activity', label: 'Activity Log', icon: BarChart2, roles: ['business_owner'], permission: null },
+      { href: '/data', label: 'Import & export', icon: Database, roles: ['business_owner'], permission: null },
     ],
   },
 ];
