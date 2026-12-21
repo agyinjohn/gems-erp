@@ -12,17 +12,19 @@ import { useAuth } from '@/lib/auth';
 import { fmtGhs } from '@/lib/reportUtils';
 import { ChangeBadge, ReportBlock } from '@/components/reports/shared';
 import {
-  BranchBars, BusyTimes, ExpenseBars, ForecastChart, MoneyWaterfall, ProductBars,
-  RankedBars, RunningOut, SalesCompare, Sparkline,
+  AgeingBars, BranchBars, BusyTimes, ExpenseBars, ForecastChart, MoneyWaterfall, ProductBars, ProjectBudget,
+  RankedBars, RunningOut, SalesCompare, SourceBars, Sparkline,
 } from '@/components/insights/charts';
 import type { Finding, InsightArea, Insights, Severity } from '@/lib/insights';
 
 const AREAS: { key: InsightArea | 'all'; label: string }[] = [
   { key: 'all', label: 'Everything' },
-  { key: 'sales', label: 'Sales and profit' },
+  { key: 'sales', label: 'Sales' },
   { key: 'stock', label: 'Stock' },
-  { key: 'money', label: 'Money and customers' },
-  { key: 'staff', label: 'Staff and operations' },
+  { key: 'work', label: 'Jobs and projects' },
+  { key: 'money', label: 'Money' },
+  { key: 'customers', label: 'Customers' },
+  { key: 'staff', label: 'Staff' },
 ];
 
 // The label and icon say how urgent a finding is; the cards themselves stay plain.
@@ -75,7 +77,7 @@ export default function InsightsPage() {
   return (
     <AppLayout
       title="Business analysis"
-      subtitle="What your figures are saying, and what to do about it"
+      subtitle="Everything your business earned and spent, and what to do about it"
       allowedRoles={['business_owner', 'branch_manager', 'custom']}
     >
       <div className="space-y-5">
@@ -109,15 +111,21 @@ export default function InsightsPage() {
           <div className="py-16"><Spinner /></div>
         ) : error ? (
           <div className="card text-center py-12 text-red-600">{error}</div>
-        ) : data && (() => { const h = data.headline; const s = data.sections; return (
+        ) : data && (() => { const h = data.headline; const s = data.sections; const has = data.present; return (
           <>
-            {/* Headline */}
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
-              <Tile label="Sales" value={fmtGhs(h.revenue)} sub={<><ChangeBadge value={h.revenue_change} /><Sparkline data={s.sales.daily} /></>} />
-              <Tile label="Gross profit" value={fmtGhs(h.gross_profit)} sub={<span className="text-xs text-gray-500">Margin {pctText(h.margin)}</span>} />
-              <Tile label="Expenses" value={fmtGhs(h.expenses)} sub={<CostChange value={h.expenses_change} />} />
-              <Tile label="Left after costs" value={fmtGhs(h.net)} tone={h.net < 0 ? 'text-red-600' : undefined} sub={<span className="text-xs text-gray-500">After goods and expenses</span>} />
-              <Tile label="Orders" value={String(h.orders)} sub={<span className="text-xs text-gray-500">{fmtGhs(h.avg_order)} on average</span>} className="col-span-2 lg:col-span-1" />
+            {/* Headline: what came in, what it cost, what is left, and what is owed either way. */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+              <Tile label="Money in" value={fmtGhs(h.revenue)} sub={<><ChangeBadge value={h.revenue_change} /><Sparkline data={s.income.daily} /></>} />
+              <Tile label="Gross profit" value={fmtGhs(h.gross_profit)} sub={<span className="text-xs text-gray-500">{h.margin === null ? 'After the cost of goods' : `Margin ${pctText(h.margin)}`}</span>} />
+              <Tile label="Running costs" value={fmtGhs(h.expenses)} sub={<><CostChange value={h.expenses_change} /><span className="block text-xs text-gray-500">Expenses, bills and pay</span></>} />
+              <Tile label="Left after costs" value={fmtGhs(h.net)} tone={h.net < 0 ? 'text-red-600' : undefined} sub={<span className="text-xs text-gray-500">{h.revenue ? `${Math.round((h.net / h.revenue) * 100)}p in every cedi` : 'After goods, expenses, bills and pay'}</span>} />
+              <Tile label="Customers owe you" value={fmtGhs(h.owed_to_you)} sub={<span className="text-xs text-gray-500">{s.money.overdue.total ? `${fmtGhs(s.money.overdue.total)} overdue` : 'Nothing overdue'}</span>} />
+              <Tile label="You owe suppliers" value={fmtGhs(h.you_owe)} sub={<span className="text-xs text-gray-500">{s.money.you_owe.items.some((i) => i.days_late > 0) ? 'Some of it late' : 'Bills and goods not yet paid'}</span>} />
+              {h.cash !== null && (
+                <Tile label="Cash and bank" value={fmtGhs(h.cash)} tone={h.cash < 0 ? 'text-red-600' : undefined}
+                  sub={<span className="text-xs text-gray-500">{s.money.cash?.runway_months != null ? `Lasts about ${s.money.cash.runway_months} months at this rate` : 'From your books'}</span>} />
+              )}
+              {has.shop && <Tile label="Orders" value={String(h.orders)} sub={<span className="text-xs text-gray-500">{fmtGhs(h.avg_order)} on average</span>} />}
             </div>
 
             {/* Findings */}
@@ -134,15 +142,14 @@ export default function InsightsPage() {
                 </div>
               </div>
               <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Area">
-                {AREAS.map((a) => {
-                  const n = a.key === 'all' ? findings.length : findings.filter((f) => f.area === a.key).length;
-                  return (
+                {AREAS.map((a) => ({ ...a, n: a.key === 'all' ? findings.length : findings.filter((f) => f.area === a.key).length }))
+                  .filter((a) => a.key === 'all' || a.n > 0)
+                  .map((a) => (
                     <button key={a.key} type="button" role="tab" aria-selected={area === a.key} onClick={() => setArea(a.key)}
                       className={`shrink-0 text-sm px-3 py-1.5 rounded-full border ${area === a.key ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>
-                      {a.label} <span className="opacity-70">({n})</span>
+                      {a.label} <span className="opacity-70">({a.n})</span>
                     </button>
-                  );
-                })}
+                  ))}
               </div>
               {shown.length ? (
                 <ul className="grid gap-2.5 md:grid-cols-2">
@@ -151,98 +158,200 @@ export default function InsightsPage() {
               ) : <div className="card text-sm text-gray-500 text-center py-8">Nothing to report here for this period.</div>}
             </section>
 
-            {/* Sales and profit */}
-            <Section id="sales" title="Sales and profit">
+            {/* Money in, from every source */}
+            <Section id="income" title="Money in" subtitle="Paid orders, invoices and money recorded by hand, each counted once">
               <div className="grid gap-4 xl:grid-cols-2">
-                <SalesCompare daily={s.sales.daily} days={data.period.days} />
-                <ForecastChart forecast={s.sales.forecast} />
+                <SourceBars sources={s.income.by_source} />
+                <SalesCompare daily={s.income.daily} days={data.period.days} />
               </div>
-              <div className="grid gap-4 xl:grid-cols-2">
-                <ProductBars products={s.sales.top_products} />
-                <div className="space-y-4">
-                  {s.sales.by_branch.length > 1 && <BranchBars branches={s.sales.by_branch} />}
-                  {s.sales.falling.length > 0 && (
-                    <ReportBlock title="Selling less than before">
-                      <Table head={['Product', 'Now', 'Before', 'Change']} rows={s.sales.falling.map((p) => [p.name, fmtGhs(p.now), fmtGhs(p.before), `${p.change}%`])} />
-                    </ReportBlock>
-                  )}
-                </div>
-              </div>
-              <BusyTimes heat={s.sales.heat} />
+              <ForecastChart forecast={s.income.forecast} />
             </Section>
+
+            {/* Sales of goods and services through orders */}
+            {has.shop && (
+              <Section id="sales" title="Sales" subtitle={`Orders from the till, the online shop and your staff${s.sales.refund_rate ? `. Refunds ${s.sales.refund_rate}% of sales` : ''}${s.sales.discount_rate ? `, discounts ${s.sales.discount_rate}%` : ''}.`}>
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <ProductBars products={s.sales.top_products} />
+                  <div className="space-y-4">
+                    {s.sales.by_branch.length > 1 && <BranchBars branches={s.sales.by_branch} />}
+                    {s.sales.falling.length > 0 && (
+                      <ReportBlock title="Selling less than before">
+                        <Table head={['Product', 'Now', 'Before', 'Change']} rows={s.sales.falling.map((p) => [p.name, fmtGhs(p.now), fmtGhs(p.before), `${p.change}%`])} />
+                      </ReportBlock>
+                    )}
+                  </div>
+                </div>
+                {s.sales.heat.length > 0 && <BusyTimes heat={s.sales.heat} />}
+              </Section>
+            )}
 
             {/* Stock */}
-            <Section id="stock" title="Stock" subtitle={`${s.stock.items} stock lines worth about ${fmtGhs(s.stock.stock_value)} at cost`}>
-              <RunningOut rows={s.stock.running_out} units={units}
-                footer={s.stock.running_out.length > 0 && <Link href="/procurement" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">Raise a purchase order <ArrowRight className="w-4 h-4" /></Link>} />
-              <ReportBlock title="Not selling" subtitle="In stock and unsold for 60 days or more">
-                <Table head={['Item', 'Where', 'In stock', 'Value', 'Last sold']} rows={s.stock.dead.map((d) => [d.name, d.where, d.qty, fmtGhs(d.value), d.last_sold ? `${day(d.last_sold)} (${d.days_unsold} days ago)` : 'Not in 6 months'])} empty="No dead stock." />
-              </ReportBlock>
-            </Section>
+            {has.stock && (
+              <Section id="stock" title="Stock" subtitle={`${s.stock.items} stock lines worth about ${fmtGhs(s.stock.stock_value)} at cost`}>
+                <RunningOut rows={s.stock.running_out} units={units}
+                  footer={s.stock.running_out.length > 0 && <Link href="/procurement" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">Raise a purchase order <ArrowRight className="w-4 h-4" /></Link>} />
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <ReportBlock title="Not selling" subtitle="In stock and unsold for 60 days or more">
+                    <Table head={['Item', 'Where', 'In stock', 'Value', 'Last sold']} rows={s.stock.dead.map((d) => [d.name, d.where, d.qty, fmtGhs(d.value), d.last_sold ? `${day(d.last_sold)} (${d.days_unsold} days ago)` : 'Not in 6 months'])} empty="No dead stock." />
+                  </ReportBlock>
+                  <ReportBlock title="Written off" subtitle={s.stock.loss_total ? `${fmtGhs(s.stock.loss_total)} of stock adjusted down in this period` : 'Stock adjusted down by hand in this period'}>
+                    <Table head={['Item', 'Quantity', 'Value at cost', 'Reason given']} rows={s.stock.losses.map((l) => [l.name, l.qty, fmtGhs(l.value), l.notes.join('; ') || '—'])} empty="No stock written off." />
+                  </ReportBlock>
+                </div>
+              </Section>
+            )}
 
-            {/* Money and customers */}
-            <Section id="money" title="Money and customers">
+            {/* Service work: quotes and jobs */}
+            {has.work && (
+              <Section id="work" title="Jobs and service requests" subtitle="Quotes, work in hand, and work done but not yet billed">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+                  <Tile label="Requests received" value={String(s.work.requests.received)} sub={<span className="text-xs text-gray-500">In this period</span>} />
+                  <Tile label="Quotes accepted" value={pctText(s.work.requests.quote_rate)} sub={<span className="text-xs text-gray-500">{s.work.requests.decided ? `${s.work.requests.accepted} of ${s.work.requests.decided} decided` : 'None decided yet'}</span>} />
+                  <Tile label="Turnaround" value={s.work.requests.avg_turnaround_days === null ? '—' : `${s.work.requests.avg_turnaround_days} days`} sub={<span className="text-xs text-gray-500">Request to completion, on average</span>} />
+                  <Tile label="Done, not invoiced" value={fmtGhs(s.work.jobs.unbilled_total)} tone={s.work.jobs.unbilled_total ? 'text-amber-700' : undefined} sub={<span className="text-xs text-gray-500">{s.work.jobs.open} jobs still open</span>} />
+                </div>
+                <div className="grid gap-4 xl:grid-cols-3">
+                  <ReportBlock title="Waiting for a price">
+                    <Table head={['Customer', 'Request', 'Waiting']} rows={s.work.waiting.map((w) => [w.customer, w.ref, `${w.days} days`])} empty="Every request has a quote." />
+                  </ReportBlock>
+                  <ReportBlock title="Finished, not invoiced">
+                    <Table head={['Job', 'Value', 'Done']} rows={s.work.jobs.unbilled.map((j) => [`${j.code} ${j.title}`, fmtGhs(j.value), `${j.days} days ago`])} empty="All finished work is invoiced." />
+                  </ReportBlock>
+                  <ReportBlock title="Past the promised date">
+                    <Table head={['Job', 'Customer', 'Late']} rows={s.work.jobs.late.map((j) => [`${j.code} ${j.title}`, j.customer || '—', `${j.days_late} days`])} empty="No job is late." />
+                  </ReportBlock>
+                </div>
+              </Section>
+            )}
+
+            {/* Projects and contracts */}
+            {(has.projects || has.contracts) && (
+              <Section id="projects" title="Projects and contracts">
+                {has.projects && (
+                  <div className="grid gap-4 xl:grid-cols-2">
+                    <ProjectBudget rows={s.projects.rows} />
+                    <ReportBlock title="Progress and billing" subtitle="Done against time used; billed against work done">
+                      <Table head={['Project', 'Done', 'Time used', 'Invoiced', 'Received', 'Not billed']} rows={s.projects.rows.map((p) => [
+                        <span key="n">{p.code} {p.name}{p.issue && <span className={`block text-xs ${p.issue === 'late' ? 'text-red-600' : 'text-amber-700'}`}>{p.issue === 'late' ? `${p.days_late} days past the end date` : 'Behind schedule'}</span>}</span>,
+                        `${p.progress}%`, p.expected === null ? '—' : `${Math.min(100, p.expected)}%`,
+                        p.invoiced === null ? '—' : fmtGhs(p.invoiced), p.received === null ? '—' : fmtGhs(p.received), p.unbilled ? fmtGhs(p.unbilled) : '—',
+                      ])} empty="No open projects." />
+                    </ReportBlock>
+                  </div>
+                )}
+                {has.contracts && (
+                  <div className="grid gap-4 xl:grid-cols-2">
+                    <ReportBlock title="Contract payments" subtitle="Overdue, or due in the next two weeks">
+                      <Table head={['Contract', 'Payment', 'Amount', 'Due']} rows={s.contracts.payments_due.map((m) => [`${m.contract} ${m.title}`, m.label, fmtGhs(m.amount), m.days_late ? <span key="d" className="text-red-600">{m.days_late} days overdue</span> : day(m.due_date)])} empty="No contract payments due." />
+                    </ReportBlock>
+                    <ReportBlock title="Active contracts" subtitle="Soonest to end first">
+                      <Table head={['Contract', 'Client', 'Value', 'Ends']} rows={s.contracts.rows.map((c) => [`${c.number} ${c.title}`, c.customer || '—', fmtGhs(c.value), c.end_date ? `${day(c.end_date)}${c.auto_renew ? ' (renews)' : c.days_left !== null && c.days_left <= 30 ? ` (${c.days_left} days)` : ''}` : 'Open-ended'])} />
+                    </ReportBlock>
+                  </div>
+                )}
+              </Section>
+            )}
+
+            {/* Money */}
+            <Section id="money" title="Money" subtitle="Where it went, who owes you and who you owe">
               <div className="grid gap-4 xl:grid-cols-2">
                 <MoneyWaterfall money={s.money} />
                 <ExpenseBars categories={s.money.expense_categories} />
               </div>
-              <RankedBars
-                title="Who owes you"
-                subtitle={s.money.overdue.invoices ? `${fmtGhs(s.money.overdue.total)} overdue on ${s.money.overdue.invoices} invoice${s.money.overdue.invoices === 1 ? '' : 's'}` : undefined}
-                data={s.money.overdue.customers} nameKey="name" valueKey="amount"
-                tip={(c) => [['Overdue', fmtGhs(c.amount)], ['Invoices', String(c.invoices)], ['Days late', String(c.days_late)]]}
-                table={{ head: ['Customer', 'Overdue', 'Invoices', 'Days late'], rows: s.money.overdue.customers.map((c) => [c.name, fmtGhs(c.amount), c.invoices, c.days_late]) }}
-                empty={!s.money.overdue.customers.length && 'No overdue invoices.'}
-                footer={s.money.overdue.invoices > 0 && <Link href="/accounting/ar" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">Accounts receivable <ArrowRight className="w-4 h-4" /></Link>}
-              />
-              <ReportBlock title="Regular customers who stopped buying" subtitle={s.money.repeat_rate !== null ? `${s.money.repeat_rate}% of ${s.money.customers} named customers bought more than once this year` : undefined}>
-                <Table head={['Customer', 'Orders', 'Spent this year', 'Last order', 'Usually every']} rows={s.money.lapsed_customers.map((c) => [c.name, c.orders, fmtGhs(c.spend), `${day(c.last_order)} (${c.days_since} days ago)`, `${c.usual_gap} days`])} empty="Your regular customers are still buying." />
-              </ReportBlock>
-            </Section>
-
-            {/* Staff and operations */}
-            <Section id="staff" title="Staff and operations">
-              <RankedBars
-                title="At the till"
-                subtitle="Average sales a shift, closed shifts in this period. The table shows cash short and over."
-                data={s.staff.cashiers} nameKey="name" valueKey="per_shift"
-                tip={(c) => [['A shift', fmtGhs(c.per_shift)], ['Shifts', String(c.shifts)], ['Sales', fmtGhs(c.sales)], ['Short', c.short_count ? `${fmtGhs(c.short_total)} (${c.short_count})` : '—'], ['Over', c.over_total ? fmtGhs(c.over_total) : '—']]}
-                table={{ head: ['Cashier', 'Shifts', 'Sales', 'A shift', 'Short', 'Over'], rows: s.staff.cashiers.map((c) => [c.name, c.shifts, fmtGhs(c.sales), fmtGhs(c.per_shift), c.short_count ? `${fmtGhs(c.short_total)} (${c.short_count})` : '—', c.over_total ? fmtGhs(c.over_total) : '—']) }}
-                empty={!s.staff.cashiers.length && 'No closed shifts in this period.'}
-              />
-              <div className="grid gap-4 lg:grid-cols-3">
-                <ReportBlock title="Payroll against sales">
-                  {s.staff.payroll ? (
+              <div className="grid gap-4 xl:grid-cols-2">
+                <AgeingBars owed={s.money.owed_to_you} footer={s.money.owed_to_you.total > 0 && <Link href="/accounting/ar" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">Accounts receivable <ArrowRight className="w-4 h-4" /></Link>} />
+                <RankedBars
+                  title="Who owes you"
+                  subtitle={s.money.overdue.invoices ? `${fmtGhs(s.money.overdue.total)} overdue on ${s.money.overdue.invoices} invoice${s.money.overdue.invoices === 1 ? '' : 's'}` : undefined}
+                  data={s.money.overdue.customers} nameKey="name" valueKey="amount"
+                  tip={(c) => [['Overdue', fmtGhs(c.amount)], ['Invoices', String(c.invoices)], ['Days late', String(c.days_late)]]}
+                  table={{ head: ['Customer', 'Overdue', 'Invoices', 'Days late'], rows: s.money.overdue.customers.map((c) => [c.name, fmtGhs(c.amount), c.invoices, c.days_late]) }}
+                  empty={!s.money.overdue.customers.length && 'No overdue invoices.'}
+                />
+              </div>
+              <div className={`grid gap-4 ${s.money.cash ? 'xl:grid-cols-2' : ''}`}>
+                <ReportBlock title="What you owe" subtitle={s.money.you_owe.total ? `${fmtGhs(s.money.you_owe.total)} in supplier bills and goods received but not paid for` : undefined}>
+                  <Table head={['Supplier', 'Reference', 'Owed', 'Due']} rows={s.money.you_owe.items.map((b) => [b.name, b.ref, fmtGhs(b.amount), b.days_late ? <span key="d" className="text-red-600">{b.days_late} days late</span> : b.due_date ? day(b.due_date) : 'On delivery'])} empty="Nothing owed to suppliers." />
+                </ReportBlock>
+                {s.money.cash && (
+                  <ReportBlock title="Cash and tax" subtitle="From your books, for the whole business">
                     <dl className="text-sm divide-y divide-gray-100">
-                      <Row k={`Payroll, ${s.staff.payroll.month}`} v={fmtGhs(s.staff.payroll.cost)} />
-                      <Row k={s.staff.payroll.against} v={fmtGhs(s.staff.payroll.revenue)} />
-                      <Row k="Share of sales" v={pctText(s.staff.payroll.pct)} strong />
+                      <Row k="Cash and bank now" v={fmtGhs(s.money.cash.balance)} strong tone={s.money.cash.balance < 0 ? 'text-red-600' : undefined} />
+                      <Row k="Coming in a month (last 90 days)" v={fmtGhs(s.money.cash.monthly_in)} />
+                      <Row k="Going out a month (last 90 days)" v={fmtGhs(s.money.cash.monthly_out)} />
+                      <Row k="Lasts at this rate" v={s.money.cash.runway_months === null ? 'More comes in than goes out' : `About ${s.money.cash.runway_months} months`} />
+                      {s.money.taxes && (s.money.taxes.vat + s.money.taxes.paye + s.money.taxes.ssnit > 0) && (
+                        <Row k="Held for VAT, PAYE and SSNIT" v={`${fmtGhs(s.money.taxes.vat)} · ${fmtGhs(s.money.taxes.paye)} · ${fmtGhs(s.money.taxes.ssnit)}`} />
+                      )}
                     </dl>
-                  ) : <p className="text-sm text-gray-500">No approved payroll yet.</p>}
-                </ReportBlock>
-                <ReportBlock title="Leave">
-                  <dl className="text-sm divide-y divide-gray-100">
-                    <Row k="Waiting for a decision" v={s.staff.leave.pending} />
-                    <Row k="On leave today" v={s.staff.leave.now} />
-                    <Row k="Starting in two weeks" v={s.staff.leave.soon} />
-                  </dl>
-                </ReportBlock>
-                <ReportBlock title="Projects needing attention">
-                  {s.staff.projects.length ? (
-                    <ul className="text-sm space-y-2">
-                      {s.staff.projects.map((p) => (
-                        <li key={p.code}>
-                          <span className="font-medium">{p.code}</span> {p.name}
-                          <span className={`block text-xs ${p.issue === 'late' ? 'text-red-600' : 'text-amber-700'}`}>
-                            {p.issue === 'late' ? `${p.days_late} days past the end date, ${p.progress}% done` : `${p.progress}% done, ${p.expected}% of the time used`}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : <p className="text-sm text-gray-500">All open projects are on schedule.</p>}
-                </ReportBlock>
+                  </ReportBlock>
+                )}
               </div>
             </Section>
+
+            {/* Customers */}
+            <Section id="customers" title="Customers">
+              <ReportBlock title="Regular customers who stopped buying" subtitle={s.customers.repeat_rate !== null ? `${s.customers.repeat_rate}% of ${s.customers.known} named customers bought more than once this year` : undefined}>
+                <Table head={['Customer', 'Orders', 'Spent this year', 'Last order', 'Usually every']} rows={s.customers.lapsed.map((c) => [c.name, c.orders, fmtGhs(c.spend), `${day(c.last_order)} (${c.days_since} days ago)`, `${c.usual_gap} days`])} empty="Your regular customers are still buying." />
+              </ReportBlock>
+              {(has.leads || has.online) && (
+                <div className="grid gap-4 xl:grid-cols-2">
+                  {has.leads && (
+                    <ReportBlock title="Leads" subtitle={`${s.customers.leads.open} open, worth ${fmtGhs(s.customers.leads.pipeline)}${s.customers.leads.win_rate !== null ? `. ${s.customers.leads.win_rate}% of those closed in this period were won` : ''}`}>
+                      <Table head={['Lead', 'Stage', 'Value', 'Follow-up']} rows={s.customers.leads.stale.map((l) => [l.title, l.stage, fmtGhs(l.value), <span key="d" className="text-amber-700">{l.days_late} days overdue</span>])} empty="Every open lead is followed up on time." />
+                    </ReportBlock>
+                  )}
+                  {has.online && (
+                    <ReportBlock title="Online shop" subtitle={`${fmtGhs(s.customers.online.paid)} paid from ${s.customers.online.paid_count} orders; ${fmtGhs(s.customers.online.unpaid)} from ${s.customers.online.unpaid_count} never paid${s.customers.reviews.average !== null ? `. Reviews average ${s.customers.reviews.average} stars from ${s.customers.reviews.count}` : ''}`}>
+                      <Table head={['Low review', 'Stars', 'Said']} rows={s.customers.reviews.low.map((r) => [r.product, r.rating, r.body || '—'])} empty="No 1 or 2 star reviews in this period." />
+                    </ReportBlock>
+                  )}
+                </div>
+              )}
+            </Section>
+
+            {/* Staff */}
+            {has.staff && (
+              <Section id="staff" title="Staff">
+                {s.staff.cashiers.length > 0 && (
+                  <RankedBars
+                    title="At the till"
+                    subtitle="Average sales a shift, closed shifts in this period. The table shows cash short and over."
+                    data={s.staff.cashiers} nameKey="name" valueKey="per_shift"
+                    tip={(c) => [['A shift', fmtGhs(c.per_shift)], ['Shifts', String(c.shifts)], ['Sales', fmtGhs(c.sales)], ['Short', c.short_count ? `${fmtGhs(c.short_total)} (${c.short_count})` : '—'], ['Over', c.over_total ? fmtGhs(c.over_total) : '—']]}
+                    table={{ head: ['Cashier', 'Shifts', 'Sales', 'A shift', 'Short', 'Over'], rows: s.staff.cashiers.map((c) => [c.name, c.shifts, fmtGhs(c.sales), fmtGhs(c.per_shift), c.short_count ? `${fmtGhs(c.short_total)} (${c.short_count})` : '—', c.over_total ? fmtGhs(c.over_total) : '—']) }}
+                  />
+                )}
+                <div className="grid gap-4 lg:grid-cols-3">
+                  <ReportBlock title="Payroll against money in">
+                    {s.staff.payroll ? (
+                      <dl className="text-sm divide-y divide-gray-100">
+                        <Row k={`Payroll, ${s.staff.payroll.month}`} v={fmtGhs(s.staff.payroll.cost)} />
+                        <Row k={s.staff.payroll.against} v={fmtGhs(s.staff.payroll.revenue)} />
+                        <Row k="Share" v={pctText(s.staff.payroll.pct)} strong />
+                      </dl>
+                    ) : <p className="text-sm text-gray-500">No approved payroll yet.</p>}
+                  </ReportBlock>
+                  <ReportBlock title="Leave">
+                    <dl className="text-sm divide-y divide-gray-100">
+                      <Row k="Waiting for a decision" v={s.staff.leave.pending} />
+                      <Row k="On leave today" v={s.staff.leave.now} />
+                      <Row k="Starting in two weeks" v={s.staff.leave.soon} />
+                    </dl>
+                  </ReportBlock>
+                  <ReportBlock title="Attendance">
+                    {s.staff.attendance ? (
+                      <dl className="text-sm divide-y divide-gray-100">
+                        <Row k="Working days recorded" v={s.staff.attendance.days} />
+                        <Row k="Absent" v={s.staff.attendance.absent} />
+                        <Row k="Half days" v={s.staff.attendance.half_days} />
+                        <Row k="Absence rate" v={pctText(s.staff.attendance.absence_rate)} strong />
+                      </dl>
+                    ) : <p className="text-sm text-gray-500">No attendance recorded in this period.</p>}
+                  </ReportBlock>
+                </div>
+              </Section>
+            )}
           </>
         ); })()}
       </div>
