@@ -26,13 +26,18 @@ export interface Insights {
   findings: Finding[];
   sections: {
     sales: {
-      daily: { date: string; revenue: number }[];
+      daily: { date: string; revenue: number; before: number }[];
       top_products: { id: string; name: string; units: number; revenue: number; profit: number | null; margin: number | null }[];
       falling: { name: string; now: number; before: number; change: number }[];
       by_branch: { id: string | null; name: string; revenue: number; orders: number; change: number | null; share: number }[];
       by_day: { day: string; revenue: number }[];
       by_hour: { hour: number; label: string; revenue: number }[];
-      forecast: { next_30: number; low: number; high: number; trend_pct: number; based_on: number } | null;
+      heat: { dow: number; hour: number; revenue: number; orders: number }[];
+      forecast: {
+        next_30: number; low: number; high: number; trend_pct: number; based_on: number;
+        history: { date: string; revenue: number; trend: number }[];
+        ahead: { date: string; trend: number; low: number; high: number }[];
+      } | null;
       refund_rate: number;
       discount_rate: number;
     };
