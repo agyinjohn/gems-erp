@@ -71,7 +71,6 @@ export default function SiteFooter() {
               {[
                 { label: 'Features',     href: '/#features' },
                 { label: 'How it Works', href: '/#how-it-works' },
-                { label: 'Pricing',      href: '/#pricing' },
                 { label: 'Demo Store',   href: '/store/gems-store' },
                 { label: 'Get Started',  href: '/register' },
               ].map(l => (
