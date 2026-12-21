@@ -8,13 +8,15 @@ import {
   Package, Shield, Sparkles, CheckCircle2, ChevronRight,
 } from 'lucide-react';
 
+// Emails only: anything in this file is readable by every visitor, so the
+// passwords stay out of it.
 const DEMO_ACCOUNTS = [
-  { label: 'Business Owner', email: 'owner@gems-store.com', password: 'Admin@1234' },
-  { label: 'Sales Staff',    email: 'sales@gthink.com',        password: 'Staff@1234' },
-  { label: 'Inventory',      email: 'warehouse@gthink.com',    password: 'Staff@1234' },
-  { label: 'Accountant',     email: 'accounts@gthink.com',     password: 'Staff@1234' },
-  { label: 'HR Manager',     email: 'hr@gthink.com',           password: 'Staff@1234' },
-  { label: 'Procurement',    email: 'procurement@gthink.com',  password: 'Staff@1234' },
+  { label: 'Business Owner', email: 'owner@gems-store.com' },
+  { label: 'Sales Staff',    email: 'sales@gthink.com' },
+  { label: 'Inventory',      email: 'warehouse@gthink.com' },
+  { label: 'Accountant',     email: 'accounts@gthink.com' },
+  { label: 'HR Manager',     email: 'hr@gthink.com' },
+  { label: 'Procurement',    email: 'procurement@gthink.com' },
 ];
 
 export default function LoginPage() {
@@ -389,7 +391,7 @@ export default function LoginPage() {
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-semibold text-white/80">Try a demo account</span>
-                  <span className="block text-xs text-white/35 mt-0.5">Auto-fill credentials by role</span>
+                  <span className="block text-xs text-white/35 mt-0.5">Fill in the email by role</span>
                 </span>
                 <ChevronRight className={`w-4 h-4 text-white/30 shrink-0 transition-transform duration-200 ${showDemo ? 'rotate-90' : ''}`} />
               </button>
@@ -400,7 +402,7 @@ export default function LoginPage() {
                     <button
                       key={acc.email}
                       type="button"
-                      onClick={() => { setEmail(acc.email); setPassword(acc.password); setShowDemo(false); setError(''); }}
+                      onClick={() => { setEmail(acc.email); setPassword(''); setShowDemo(false); setError(''); document.getElementById('password')?.focus(); }}
                       className="glass-demo-row w-full flex items-center gap-3 px-4 py-3 text-left group"
                       style={{ borderColor: 'rgba(255,255,255,0.06)' }}
                     >
