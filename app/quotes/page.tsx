@@ -11,7 +11,7 @@ import { Modal, ConfirmDialog, EmptyState, Spinner, StatCard, toast } from '@/co
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/team';
-import { STATUS, ghs, longDate, type Quote, type QuoteStatus } from '@/lib/quotes';
+import { STATUS, ghs, kindName, type Quote, type QuoteStatus } from '@/lib/quotes';
 
 const FILTERS: { key: string; label: string; statuses?: QuoteStatus[] }[] = [
   { key: 'all', label: 'All' },
@@ -224,7 +224,7 @@ export default function QuotesPage() {
             </div>
 
             <div className="border border-gray-100 rounded-xl p-4 sm:p-6">
-              <QuoteDocument kind={open.kind} number={open.quote_number} issue={open.issue_date} validUntil={open.valid_until}
+              <QuoteDocument heading={kindName(open.kind)} number={open.quote_number} dates={[{ label: 'Date', value: open.issue_date }, { label: 'Valid until', value: open.valid_until }]}
                 business={business} customer={{ name: open.customer_name, email: open.customer_email, phone: open.customer_phone }}
                 lines={open.lines} subtotal={open.subtotal} tax={open.tax_amount} total={open.total} notes={open.notes} terms={open.terms} />
             </div>

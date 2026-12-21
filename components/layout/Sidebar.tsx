@@ -8,7 +8,7 @@ import {
   Users, UserCheck, BarChart2, Store, Settings, Building2, UserCircle,
   X, Monitor, TrendingUp, CreditCard, ChevronDown,
   MessageCircle, CheckSquare, Wrench, ShoppingBag, BookOpen, History, Wallet, MessageSquare, Briefcase, HardHat, ClipboardList, FileSignature, Hammer, Tag, RotateCcw, Star, CalendarDays, ClipboardCheck, Lightbulb,
-  MessagesSquare, CalendarRange, FolderOpen, FileText,
+  MessagesSquare, CalendarRange, FolderOpen, FileText, HandCoins,
   Database,
 } from 'lucide-react';
 import { isNavAllowed, PRODUCT_MODE, PRODUCT_LABELS } from '@/lib/productMode';
@@ -149,6 +149,7 @@ const navGroups = [
     label: 'Finance',
     items: [
       { href: '/quotes', label: 'Quotes', icon: FileText, roles: ['business_owner', 'branch_manager', 'sales_staff', 'accountant'], permission: null },
+      { href: '/receivables', label: 'Receivables', icon: HandCoins, roles: ['business_owner', 'branch_manager', 'accountant'], permission: 'accounting.view' },
       { href: '/payment-logs', label: 'Payments', icon: CreditCard, roles: ['business_owner', 'branch_manager', 'accountant'], permission: 'accounting.view' },
       { href: '/refunds', label: 'Refunds', icon: RotateCcw, roles: ['business_owner', 'branch_manager', 'accountant'], permission: 'accounting.view' },
       { href: '/payouts', label: 'Payouts', icon: Wallet, roles: ['business_owner', 'branch_manager'], permission: null },
@@ -230,6 +231,7 @@ export default function Sidebar({ open, onClose, collapsed }: Props) {
     '/labour': 'projects',
     '/accounting': 'advanced_accounting',
     '/quotes': 'advanced_accounting',
+    '/receivables': 'advanced_accounting',
   };
 
   const isModuleAllowed = (href: string): boolean => {

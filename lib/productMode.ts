@@ -22,7 +22,7 @@ export const MODE_NAV: Record<ProductMode, string[] | null> = {
   full: null,
   pos: ['/pos', '/inventory', '/orders', '/payment-logs', '/users', '/branches', '/billing', '/dashboard', '/ess', '/reports', '/insights', '/tasks', '/account', '/notifications'],
   storefront: ['/store-settings', '/inventory', '/service-catalog', '/orders', '/users', '/branches', '/billing', '/dashboard', '/ess', '/api-docs', '/tasks', '/account', '/notifications'],
-  accounting: ['/accounting', '/quotes', '/payment-logs', '/refunds', '/approvals', '/reports', '/users', '/billing', '/dashboard', '/ess', '/tasks', '/account', '/notifications'],
+  accounting: ['/accounting', '/quotes', '/receivables', '/payment-logs', '/refunds', '/approvals', '/reports', '/users', '/billing', '/dashboard', '/ess', '/tasks', '/account', '/notifications'],
 };
 
 const PUBLIC_APP_PATHS = [
@@ -36,6 +36,7 @@ const PUBLIC_APP_PATHS = [
   '/store',
   '/api-docs',
   '/q',
+  '/i',
 ];
 
 export function isPublicAppPath(pathname: string): boolean {

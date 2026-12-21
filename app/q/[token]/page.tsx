@@ -105,7 +105,7 @@ export default function CustomerQuotePage() {
         </div>
 
         <div className="bg-white border border-gray-100 rounded-2xl p-5 sm:p-8 shadow-sm">
-          <QuoteDocument kind={quote.kind} number={quote.quote_number} issue={quote.issue_date} validUntil={quote.valid_until}
+          <QuoteDocument heading={kindName(quote.kind)} number={quote.quote_number} dates={[{ label: 'Date', value: quote.issue_date }, { label: 'Valid until', value: quote.valid_until }]}
             business={quote.business} customer={{ name: quote.customer_name }}
             lines={quote.lines} subtotal={quote.subtotal} tax={quote.tax_amount} total={quote.total} notes={quote.notes} terms={quote.terms} />
         </div>

@@ -1,10 +1,14 @@
-import { ghs, longDate, kindName, type QuoteLine } from '@/lib/quotes';
+import { ghs, longDate, type QuoteLine } from '@/lib/quotes';
 
 interface Props {
-  kind: 'quote' | 'proforma'; number: string; issue: string; validUntil: string;
+  /** "Quotation", "Invoice"… */
+  heading: string; number: string;
+  dates: { label: string; value: string }[];
   business: { name: string; logo?: string | null; phone?: string; email?: string; address?: string };
   customer: { name: string; email?: string; phone?: string };
   lines: QuoteLine[]; subtotal: number; tax: number; total: number; notes?: string; terms?: string;
+  /** Rows under the total, e.g. what has been paid and what is left. */
+  after?: { label: string; value: number; strong?: boolean }[];
 }
 
 /**
@@ -32,10 +36,9 @@ export default function QuoteDocument(p: Props) {
           </div>
         </div>
         <div className="sm:text-right">
-          <p className="text-xl font-bold tracking-tight uppercase">{kindName(p.kind)}</p>
+          <p className="text-xl font-bold tracking-tight uppercase">{p.heading}</p>
           <p className="font-semibold">{p.number}</p>
-          <p className="text-gray-500">Date: {longDate(p.issue)}</p>
-          <p className="text-gray-500">Valid until: {longDate(p.validUntil)}</p>
+          {p.dates.map(d => <p key={d.label} className="text-gray-500">{d.label}: {longDate(d.value)}</p>)}
         </div>
       </header>
 
@@ -75,6 +78,9 @@ export default function QuoteDocument(p: Props) {
           <div className="flex justify-between text-gray-500"><dt>Subtotal</dt><dd className="tabular-nums">{ghs(p.subtotal)}</dd></div>
           {p.tax > 0 && <div className="flex justify-between text-gray-500"><dt>Tax</dt><dd className="tabular-nums">{ghs(p.tax)}</dd></div>}
           <div className="flex justify-between font-bold text-base border-t border-gray-200 pt-2"><dt>Total</dt><dd className="tabular-nums">{ghs(p.total)}</dd></div>
+          {p.after?.map(r => (
+            <div key={r.label} className={`flex justify-between ${r.strong ? 'font-bold text-base border-t border-gray-200 pt-2' : 'text-gray-500'}`}><dt>{r.label}</dt><dd className="tabular-nums">{ghs(r.value)}</dd></div>
+          ))}
         </dl>
       </div>
 
