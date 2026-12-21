@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import api from '@/lib/api';
 import {
-  Bell, ShoppingCart, Package, Truck, Users, ClipboardCheck, type LucideIcon,
+  Bell, ShoppingCart, Package, Truck, Users, ClipboardCheck, CreditCard, type LucideIcon,
 } from 'lucide-react';
 
 export interface AppNotification {
@@ -25,6 +25,7 @@ export const CATEGORIES: Record<string, { label: string; icon: LucideIcon; tone:
   procurement: { label: 'Procurement', icon: Truck,          tone: 'bg-sky-50 text-sky-700' },
   hr:          { label: 'People',      icon: Users,          tone: 'bg-violet-50 text-violet-700' },
   work:        { label: 'Tasks',       icon: ClipboardCheck, tone: 'bg-blue-50 text-[#0D3B6E]' },
+  billing:     { label: 'Billing',     icon: CreditCard,     tone: 'bg-rose-50 text-rose-700' },
 };
 export const categoryOf = (c: string) => CATEGORIES[c] || { label: 'General', icon: Bell, tone: 'bg-gray-100 text-gray-600' };
 

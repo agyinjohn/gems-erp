@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Search, X, Package, ShoppingCart, Users, LogOut, KeyRound, ChevronDown, Menu, Building2, ShieldCheck } from 'lucide-react';
+import { Bell, Search, X, Package, ShoppingCart, Users, LogOut, KeyRound, ChevronDown, Menu, Building2, ShieldCheck, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
@@ -211,6 +211,9 @@ export default function Header({ title, subtitle, onMenuClick, sidebarCollapsed,
                 <span className="font-semibold text-gray-800 text-sm">Notifications{unread > 0 && <span className="ml-1.5 text-xs font-medium text-gray-400">{unread} unread</span>}</span>
                 <div className="flex items-center gap-3">
                   {unread > 0 && <button onClick={() => markAllRead()} className="text-xs font-medium text-[#0D3B6E] hover:underline">Mark all read</button>}
+                  <Link href="/account/notifications" onClick={() => setNotifOpen(false)} aria-label="Notification settings" title="Notification settings">
+                    <Settings className="w-4 h-4 text-gray-400 hover:text-gray-600" />
+                  </Link>
                   <button onClick={() => setNotifOpen(false)} aria-label="Close"><X className="w-4 h-4 text-gray-400" /></button>
                 </div>
               </div>
@@ -288,6 +291,11 @@ export default function Header({ title, subtitle, onMenuClick, sidebarCollapsed,
                   <ShieldCheck className="w-4 h-4 text-gray-400" />
                   <span className="flex-1">Account security</span>
                   {!user?.twofa_enabled && <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">2FA off</span>}
+                </Link>
+                <Link href="/account/notifications" onClick={() => setProfileOpen(false)}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
+                  <Bell className="w-4 h-4 text-gray-400" />
+                  Notification settings
                 </Link>
                 <div className="border-t border-gray-100 my-1" />
                 <button onClick={() => { setProfileOpen(false); setLogoutModal(true); }}
