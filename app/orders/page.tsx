@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
 import { Modal, EmptyState, Spinner, toast, ConfirmDialog } from '@/components/ui';
 import { Plus, Search, Eye, Edit2, X, FileText, ShoppingCart, BarChart2 } from 'lucide-react';
@@ -19,10 +19,16 @@ const SOURCE_OPTIONS = [
   { value: 'pos', label: 'POS' },
 ];
 
+const PAGE_SIZE = 100;
+type OrdersMeta = { page: number; limit: number; total: number; total_value: number; has_more: boolean };
+
 const STATUS_OPTIONS = ['pending', 'in_progress', 'processing', 'shipped', 'delivered', 'completed', 'cancelled'];
 
 export default function OrdersPage() {
-  const [orders, setOrders]         = useState<any[]>(() => apiCache.get('/orders') || []);
+  const [orders, setOrders]         = useState<any[]>(() => apiCache.get('/orders')?.data || []);
+  // What the server says about everything that matches, not just the page here.
+  const [meta, setMeta]             = useState<OrdersMeta | null>(() => apiCache.get('/orders')?.meta || null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [products, setProducts]     = useState<any[]>(() => apiCache.get('/products?is_active=true') || []);
   const [loading, setLoading]       = useState(() => !apiCache.get('/orders'));
   const [search, setSearch]         = useState('');
@@ -41,36 +47,73 @@ export default function OrdersPage() {
   const [statusConfirmOpen, setStatusConfirmOpen] = useState(false);
   const [form, setForm]             = useState({ customer_name:'', customer_email:'', customer_phone:'', delivery_address:'', payment_status:'paid', payment_method:'cash', items:[{ product_id:'', quantity:1 }] });
 
+  // Filters change faster than answers arrive; only the latest one may land.
+  const requestSeq = useRef(0);
+
+  const params = (page: number) => {
+    const p: Record<string, string> = { page: String(page), limit: String(PAGE_SIZE) };
+    if (filterStatus) p.status = filterStatus;
+    if (filterSource) p.source = filterSource;
+    if (dateFrom)     p.from   = dateFrom;
+    if (dateTo)       p.to     = dateTo;
+    if (search.trim()) p.search = search.trim();
+    return p;
+  };
+  const unfiltered = !filterStatus && !filterSource && !dateFrom && !dateTo && !search.trim();
+
   const load = async (silent = false) => {
-    if (!silent) setLoading(true);
+    const seq = ++requestSeq.current;
+    if (!silent && !apiCache.get('/orders')) setLoading(true);
     try {
-      const params: Record<string, string> = {};
-      if (filterStatus) params.status = filterStatus;
-      if (filterSource) params.source = filterSource;
-      if (dateFrom)     params.from   = dateFrom;
-      if (dateTo)       params.to     = dateTo;
-      if (search.trim()) params.search = search.trim();
-      const [o, p] = await Promise.all([
-        api.get('/orders', { params }),
-        api.get('/products?is_active=true'),
-      ]);
+      const o = await api.get('/orders', { params: params(1) });
+      if (seq !== requestSeq.current) return;
       setOrders(o.data.data);
-      setProducts(p.data.data);
-      apiCache.set('/products?is_active=true', p.data.data);
+      setMeta(o.data.meta || null);
+      if (unfiltered) apiCache.set('/orders', { data: o.data.data, meta: o.data.meta });
     } catch (e: any) {
-      toast.error(e.response?.data?.message || 'Could not load orders');
+      if (seq === requestSeq.current) toast.error(e.response?.data?.message || 'Could not load orders');
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   };
 
-  useEffect(() => { load(); }, [filterStatus, filterSource, dateFrom, dateTo]);
+  const loadMore = async () => {
+    if (!meta?.has_more || loadingMore) return;
+    const seq = requestSeq.current;
+    setLoadingMore(true);
+    try {
+      const o = await api.get('/orders', { params: params(meta.page + 1) });
+      if (seq !== requestSeq.current) return;
+      setOrders(prev => [...prev, ...o.data.data]);
+      setMeta(o.data.meta || null);
+    } catch (e: any) {
+      toast.error(e.response?.data?.message || 'Could not load more orders');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
-  // Debounce search
+  // Products only feed the new-order form, so they are fetched once rather
+  // than with every search.
   useEffect(() => {
-    const t = setTimeout(() => load(), 300);
+    api.get('/products?is_active=true')
+      .then(p => { setProducts(p.data.data); apiCache.set('/products?is_active=true', p.data.data); })
+      .catch(() => {});
+  }, []);
+
+  // One load per change. Typing waits for a pause; a filter or the first
+  // visit goes at once. (Two effects used to fire together on opening.)
+  const firstLoad = useRef(true);
+  const lastSearch = useRef(search);
+  useEffect(() => {
+    const typed = lastSearch.current !== search;
+    lastSearch.current = search;
+    const wait = firstLoad.current || !typed ? 0 : 300;
+    firstLoad.current = false;
+    const t = setTimeout(() => load(), wait);
     return () => clearTimeout(t);
-  }, [search]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterStatus, filterSource, dateFrom, dateTo, search]);
 
   const filtered = orders;
 
@@ -275,7 +318,19 @@ export default function OrdersPage() {
               ])}
             />
             <div className="px-3 sm:px-4 py-3 border-t border-gray-100 bg-gray-50 text-xs text-gray-500">
-              {filtered.length} order{filtered.length !== 1 ? 's' : ''} · Total: <strong className="text-gray-800">GH₵ {filtered.reduce((s, o) => s + parseFloat(o.total || 0), 0).toFixed(2)}</strong>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {meta && meta.total > filtered.length
+                    ? <>Showing {filtered.length} of {meta.total} orders</>
+                    : <>{filtered.length} order{filtered.length !== 1 ? 's' : ''}</>}
+                  {' · '}Total: <strong className="text-gray-800">GH₵ {(meta ? meta.total_value : filtered.reduce((s, o) => s + parseFloat(o.total || 0), 0)).toFixed(2)}</strong>
+                </span>
+                {meta?.has_more && (
+                  <button type="button" className="btn-secondary text-xs" onClick={loadMore} disabled={loadingMore}>
+                    {loadingMore ? 'Loading…' : `Load ${Math.min(PAGE_SIZE, meta.total - filtered.length)} more`}
+                  </button>
+                )}
+              </div>
             </div>
           </>
         )}

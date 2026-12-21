@@ -34,10 +34,12 @@ export default function Header({ title, subtitle, onMenuClick, sidebarCollapsed,
     const t = setTimeout(async () => {
       setSearchLoading(true);
       try {
+        // Three of each is all the dropdown shows, so three is all we ask for.
+        const params = { search: query.trim(), limit: 3 };
         const [products, orders, customers] = await Promise.all([
-          api.get(`/products?search=${query}`).catch(() => ({ data: { data: [] } })),
-          api.get(`/orders?search=${query}`).catch(() => ({ data: { data: [] } })),
-          api.get(`/customers?search=${query}`).catch(() => ({ data: { data: [] } })),
+          api.get('/products', { params }).catch(() => ({ data: { data: [] } })),
+          api.get('/orders', { params }).catch(() => ({ data: { data: [] } })),
+          api.get('/customers', { params }).catch(() => ({ data: { data: [] } })),
         ]);
         const r: SearchResult[] = [
           ...products.data.data.slice(0, 3).map((p: any) => ({ type: 'product', label: p.name, sub: `SKU: ${p.sku} · Stock: ${p.stock_qty}`, link: '/inventory' })),
