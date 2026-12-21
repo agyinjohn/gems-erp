@@ -3,9 +3,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
-  ResponsiveContainer, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-} from 'recharts';
-import {
   OctagonAlert, TriangleAlert, Info, CircleCheck, RefreshCw, ArrowRight, Lightbulb,
 } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
@@ -13,7 +10,11 @@ import { Spinner } from '@/components/ui';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtGhs } from '@/lib/reportUtils';
-import { CHART_TOOLTIP, ChangeBadge, ChartEmpty, ReportBlock } from '@/components/reports/shared';
+import { ChangeBadge, ReportBlock } from '@/components/reports/shared';
+import {
+  BranchBars, BusyTimes, ExpenseBars, ForecastChart, MoneyWaterfall, ProductBars,
+  RankedBars, RunningOut, SalesCompare, Sparkline,
+} from '@/components/insights/charts';
 import type { Finding, InsightArea, Insights, Severity } from '@/lib/insights';
 
 const AREAS: { key: InsightArea | 'all'; label: string }[] = [
@@ -24,13 +25,13 @@ const AREAS: { key: InsightArea | 'all'; label: string }[] = [
   { key: 'staff', label: 'Staff and operations' },
 ];
 
-const SEVERITY: Record<Severity, { label: string; icon: typeof Info; tone: string; chip: string }> = {
-  critical: { label: 'Act now', icon: OctagonAlert, tone: 'border-l-red-500 bg-red-50/40', chip: 'bg-red-100 text-red-700' },
-  warning: { label: 'Keep an eye on', icon: TriangleAlert, tone: 'border-l-amber-500 bg-amber-50/40', chip: 'bg-amber-100 text-amber-800' },
-  info: { label: 'Good to know', icon: Info, tone: 'border-l-blue-500 bg-blue-50/30', chip: 'bg-blue-100 text-blue-700' },
-  good: { label: 'Going well', icon: CircleCheck, tone: 'border-l-green-500 bg-green-50/40', chip: 'bg-green-100 text-green-700' },
+// The label and icon say how urgent a finding is; the cards themselves stay plain.
+const SEVERITY: Record<Severity, { label: string; icon: typeof Info }> = {
+  critical: { label: 'Act now', icon: OctagonAlert },
+  warning: { label: 'Keep an eye on', icon: TriangleAlert },
+  info: { label: 'Good to know', icon: Info },
+  good: { label: 'Going well', icon: CircleCheck },
 };
-const ICON_TONE: Record<Severity, string> = { critical: 'text-red-600', warning: 'text-amber-600', info: 'text-blue-600', good: 'text-green-600' };
 
 const pctText = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v}%`);
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'never');
@@ -112,7 +113,7 @@ export default function InsightsPage() {
           <>
             {/* Headline */}
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
-              <Tile label="Sales" value={fmtGhs(h.revenue)} sub={<ChangeBadge value={h.revenue_change} />} />
+              <Tile label="Sales" value={fmtGhs(h.revenue)} sub={<><ChangeBadge value={h.revenue_change} /><Sparkline data={s.sales.daily} /></>} />
               <Tile label="Gross profit" value={fmtGhs(h.gross_profit)} sub={<span className="text-xs text-gray-500">Margin {pctText(h.margin)}</span>} />
               <Tile label="Expenses" value={fmtGhs(h.expenses)} sub={<CostChange value={h.expenses_change} />} />
               <Tile label="Left after costs" value={fmtGhs(h.net)} tone={h.net < 0 ? 'text-red-600' : undefined} sub={<span className="text-xs text-gray-500">After goods and expenses</span>} />
@@ -123,12 +124,12 @@ export default function InsightsPage() {
             <section aria-labelledby="findings-title" className="space-y-3">
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <h2 id="findings-title" className="text-lg font-bold text-gray-900 flex items-center gap-2"><Lightbulb className="w-5 h-5 text-amber-500" /> What we found</h2>
+                  <h2 id="findings-title" className="text-lg font-bold text-gray-900 flex items-center gap-2"><Lightbulb className="w-5 h-5 text-gray-500" /> What we found</h2>
                   <p className="text-sm text-gray-500">From your own records for the last {data.period.days} days, compared with the {data.period.days} days before.</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(Object.keys(SEVERITY) as Severity[]).filter((k) => data.counts[k]).map((k) => (
-                    <span key={k} className={`text-xs font-medium px-2 py-1 rounded-full ${SEVERITY[k].chip}`}>{data.counts[k]} {SEVERITY[k].label.toLowerCase()}</span>
+                    <span key={k} className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-full bg-gray-100 text-gray-700">{(() => { const I = SEVERITY[k].icon; return <I className="w-3.5 h-3.5 text-gray-500" aria-hidden />; })()}{data.counts[k]} {SEVERITY[k].label.toLowerCase()}</span>
                   ))}
                 </div>
               </div>
@@ -152,68 +153,28 @@ export default function InsightsPage() {
 
             {/* Sales and profit */}
             <Section id="sales" title="Sales and profit">
-              <div className="grid gap-4 lg:grid-cols-3">
-                <ReportBlock title="Daily sales" subtitle={`Last ${data.period.days} days`} className="lg:col-span-2">
-                  {s.sales.daily.some((d) => d.revenue) ? (
-                    <ResponsiveContainer width="100%" height={220}>
-                      <AreaChart data={s.sales.daily} margin={{ left: 0, right: 8 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                        <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={(v) => day(v)} minTickGap={24} />
-                        <YAxis tick={{ fontSize: 11 }} width={44} tickFormatter={shortMoney} />
-                        <Tooltip {...CHART_TOOLTIP} labelFormatter={(v) => day(String(v))} formatter={(v) => [fmtGhs(v), 'Sales']} />
-                        <Area type="monotone" dataKey="revenue" stroke="#1A6BB5" fill="#1A6BB5" fillOpacity={0.15} />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  ) : <ChartEmpty />}
-                </ReportBlock>
-                <ReportBlock title="Next 30 days" subtitle="If the recent trend holds">
-                  {s.sales.forecast ? (
-                    <div className="space-y-2">
-                      <p className="text-2xl font-bold text-gray-900">{fmtGhs(s.sales.forecast.next_30)}</p>
-                      <p className="text-sm text-gray-600">Likely between {fmtGhs(s.sales.forecast.low)} and {fmtGhs(s.sales.forecast.high)}.</p>
-                      <p className="text-sm text-gray-600">Daily sales are {s.sales.forecast.trend_pct >= 0 ? 'rising' : 'falling'} about {Math.abs(s.sales.forecast.trend_pct)}% a month, based on {s.sales.forecast.based_on} days.</p>
-                      <p className="text-xs text-gray-400">A projection of past sales, not a promise.</p>
-                    </div>
-                  ) : <p className="text-sm text-gray-500">A forecast appears after two weeks of sales.</p>}
-                </ReportBlock>
+              <div className="grid gap-4 xl:grid-cols-2">
+                <SalesCompare daily={s.sales.daily} days={data.period.days} />
+                <ForecastChart forecast={s.sales.forecast} />
               </div>
-              <ReportBlock title="Best sellers" subtitle="Profit uses each product's cost price">
-                <Table
-                  head={['Product', 'Sold', 'Sales', 'Profit', 'Margin']}
-                  rows={s.sales.top_products.map((p) => [p.name, p.units, fmtGhs(p.revenue), p.profit === null ? 'No cost price' : fmtGhs(p.profit), pctText(p.margin)])}
-                  empty="No products sold in this period."
-                />
-              </ReportBlock>
-              {s.sales.falling.length > 0 && (
-                <ReportBlock title="Selling less than before">
-                  <Table head={['Product', 'Now', 'Before', 'Change']} rows={s.sales.falling.map((p) => [p.name, fmtGhs(p.now), fmtGhs(p.before), <span key="c" className="text-red-600">{p.change}%</span>])} />
-                </ReportBlock>
-              )}
-              {s.sales.by_branch.length > 1 && (
-                <ReportBlock title="Branches">
-                  <Table head={['Branch', 'Sales', 'Share', 'Change']} rows={s.sales.by_branch.map((b) => [b.name, fmtGhs(b.revenue), `${b.share}%`, <ChangeBadge key="c" value={b.change} />])} />
-                </ReportBlock>
-              )}
-              <div className="grid gap-4 lg:grid-cols-2">
-                <ReportBlock title="Sales by day of the week">
-                  <SmallBars data={s.sales.by_day} x="day" tick={(v: string) => v.slice(0, 3)} interval={0} />
-                </ReportBlock>
-                <ReportBlock title="Sales by hour">
-                  <SmallBars data={openHours(s.sales.by_hour)} x="label" interval="preserveStartEnd" />
-                </ReportBlock>
+              <div className="grid gap-4 xl:grid-cols-2">
+                <ProductBars products={s.sales.top_products} />
+                <div className="space-y-4">
+                  {s.sales.by_branch.length > 1 && <BranchBars branches={s.sales.by_branch} />}
+                  {s.sales.falling.length > 0 && (
+                    <ReportBlock title="Selling less than before">
+                      <Table head={['Product', 'Now', 'Before', 'Change']} rows={s.sales.falling.map((p) => [p.name, fmtGhs(p.now), fmtGhs(p.before), `${p.change}%`])} />
+                    </ReportBlock>
+                  )}
+                </div>
               </div>
+              <BusyTimes heat={s.sales.heat} />
             </Section>
 
             {/* Stock */}
             <Section id="stock" title="Stock" subtitle={`${s.stock.items} stock lines worth about ${fmtGhs(s.stock.stock_value)} at cost`}>
-              <ReportBlock title="Running out" subtitle="At the selling rate of the last 30 days; reorder covers 30 days">
-                <Table
-                  head={['Item', 'Where', 'In stock', 'Sells a day', 'Days left', 'Reorder']}
-                  rows={s.stock.running_out.map((r) => [r.name, r.where, r.qty, r.per_day, <span key="d" className={r.days_left < 5 ? 'text-red-600 font-medium' : 'text-amber-700'}>{r.qty <= 0 ? 'Out' : r.days_left}</span>, `${r.reorder_qty} ${units(r.reorder_qty, r.unit)}`])}
-                  empty="Nothing that is selling will run out in the next two weeks."
-                />
-                {s.stock.running_out.length > 0 && <Link href="/procurement" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">Raise a purchase order <ArrowRight className="w-4 h-4" /></Link>}
-              </ReportBlock>
+              <RunningOut rows={s.stock.running_out} units={units}
+                footer={s.stock.running_out.length > 0 && <Link href="/procurement" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">Raise a purchase order <ArrowRight className="w-4 h-4" /></Link>} />
               <ReportBlock title="Not selling" subtitle="In stock and unsold for 60 days or more">
                 <Table head={['Item', 'Where', 'In stock', 'Value', 'Last sold']} rows={s.stock.dead.map((d) => [d.name, d.where, d.qty, fmtGhs(d.value), d.last_sold ? `${day(d.last_sold)} (${d.days_unsold} days ago)` : 'Not in 6 months'])} empty="No dead stock." />
               </ReportBlock>
@@ -221,23 +182,19 @@ export default function InsightsPage() {
 
             {/* Money and customers */}
             <Section id="money" title="Money and customers">
-              <div className="grid gap-4 lg:grid-cols-2">
-                <ReportBlock title="Where the money went">
-                  <dl className="text-sm divide-y divide-gray-100">
-                    <Row k="Sales" v={fmtGhs(s.money.sales)} />
-                    <Row k="Cost of goods sold" v={`− ${fmtGhs(s.money.goods)}`} />
-                    <Row k="Expenses" v={`− ${fmtGhs(s.money.expenses)}`} />
-                    <Row k="Left after costs" v={fmtGhs(s.money.net)} strong tone={s.money.net < 0 ? 'text-red-600' : 'text-green-700'} />
-                  </dl>
-                </ReportBlock>
-                <ReportBlock title="Expenses by category">
-                  <Table head={['Category', 'Now', 'Before', 'Change']} rows={s.money.expense_categories.map((c) => [c.category, fmtGhs(c.now), fmtGhs(c.before), <CostChange key="c" value={c.change} />])} empty="No expenses recorded." />
-                </ReportBlock>
+              <div className="grid gap-4 xl:grid-cols-2">
+                <MoneyWaterfall money={s.money} />
+                <ExpenseBars categories={s.money.expense_categories} />
               </div>
-              <ReportBlock title="Who owes you" subtitle={s.money.overdue.invoices ? `${fmtGhs(s.money.overdue.total)} overdue on ${s.money.overdue.invoices} invoice${s.money.overdue.invoices === 1 ? '' : 's'}` : undefined}>
-                <Table head={['Customer', 'Overdue', 'Invoices', 'Days late']} rows={s.money.overdue.customers.map((c) => [c.name, fmtGhs(c.amount), c.invoices, c.days_late])} empty="No overdue invoices." />
-                {s.money.overdue.invoices > 0 && <Link href="/accounting/ar" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">Accounts receivable <ArrowRight className="w-4 h-4" /></Link>}
-              </ReportBlock>
+              <RankedBars
+                title="Who owes you"
+                subtitle={s.money.overdue.invoices ? `${fmtGhs(s.money.overdue.total)} overdue on ${s.money.overdue.invoices} invoice${s.money.overdue.invoices === 1 ? '' : 's'}` : undefined}
+                data={s.money.overdue.customers} nameKey="name" valueKey="amount"
+                tip={(c) => [['Overdue', fmtGhs(c.amount)], ['Invoices', String(c.invoices)], ['Days late', String(c.days_late)]]}
+                table={{ head: ['Customer', 'Overdue', 'Invoices', 'Days late'], rows: s.money.overdue.customers.map((c) => [c.name, fmtGhs(c.amount), c.invoices, c.days_late]) }}
+                empty={!s.money.overdue.customers.length && 'No overdue invoices.'}
+                footer={s.money.overdue.invoices > 0 && <Link href="/accounting/ar" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">Accounts receivable <ArrowRight className="w-4 h-4" /></Link>}
+              />
               <ReportBlock title="Regular customers who stopped buying" subtitle={s.money.repeat_rate !== null ? `${s.money.repeat_rate}% of ${s.money.customers} named customers bought more than once this year` : undefined}>
                 <Table head={['Customer', 'Orders', 'Spent this year', 'Last order', 'Usually every']} rows={s.money.lapsed_customers.map((c) => [c.name, c.orders, fmtGhs(c.spend), `${day(c.last_order)} (${c.days_since} days ago)`, `${c.usual_gap} days`])} empty="Your regular customers are still buying." />
               </ReportBlock>
@@ -245,9 +202,14 @@ export default function InsightsPage() {
 
             {/* Staff and operations */}
             <Section id="staff" title="Staff and operations">
-              <ReportBlock title="At the till" subtitle="Closed shifts in this period">
-                <Table head={['Cashier', 'Shifts', 'Sales', 'A shift', 'Short', 'Over']} rows={s.staff.cashiers.map((c) => [c.name, c.shifts, fmtGhs(c.sales), fmtGhs(c.per_shift), c.short_count ? <span key="s" className="text-red-600">{fmtGhs(c.short_total)} ({c.short_count})</span> : '—', c.over_total ? fmtGhs(c.over_total) : '—'])} empty="No closed shifts in this period." />
-              </ReportBlock>
+              <RankedBars
+                title="At the till"
+                subtitle="Average sales a shift, closed shifts in this period. The table shows cash short and over."
+                data={s.staff.cashiers} nameKey="name" valueKey="per_shift"
+                tip={(c) => [['A shift', fmtGhs(c.per_shift)], ['Shifts', String(c.shifts)], ['Sales', fmtGhs(c.sales)], ['Short', c.short_count ? `${fmtGhs(c.short_total)} (${c.short_count})` : '—'], ['Over', c.over_total ? fmtGhs(c.over_total) : '—']]}
+                table={{ head: ['Cashier', 'Shifts', 'Sales', 'A shift', 'Short', 'Over'], rows: s.staff.cashiers.map((c) => [c.name, c.shifts, fmtGhs(c.sales), fmtGhs(c.per_shift), c.short_count ? `${fmtGhs(c.short_total)} (${c.short_count})` : '—', c.over_total ? fmtGhs(c.over_total) : '—']) }}
+                empty={!s.staff.cashiers.length && 'No closed shifts in this period.'}
+              />
               <div className="grid gap-4 lg:grid-cols-3">
                 <ReportBlock title="Payroll against sales">
                   {s.staff.payroll ? (
@@ -298,9 +260,9 @@ function FindingCard({ f }: { f: Finding }) {
     document.getElementById(href.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   return (
-    <li className={`card p-4 border-l-4 ${sev.tone}`}>
+    <li className="card p-4">
       <div className="flex gap-3">
-        <Icon className={`w-5 h-5 shrink-0 mt-0.5 ${ICON_TONE[f.severity]}`} aria-hidden />
+        <Icon className="w-5 h-5 shrink-0 mt-0.5 text-gray-400" aria-hidden />
         <div className="min-w-0">
           <p className="text-[11px] uppercase tracking-wide text-gray-500">{sev.label}</p>
           <h3 className="font-semibold text-gray-900 leading-snug">{f.title}</h3>
@@ -378,29 +340,3 @@ function Table({ head, rows, empty }: { head: string[]; rows: ReactNode[][]; emp
 
 /** '3 pieces', '1 piece', '2 kg'. */
 const units = (n: number, unit: string) => (n === 1 || /s$|^(kg|g|l|ml|m|cm)$/i.test(unit) ? unit : `${unit}s`);
-
-const shortMoney = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v));
-
-/** The hours from the first sale of the day to the last, so the chart is not mostly empty night. */
-function openHours<T extends { revenue: number }>(rows: T[]): T[] {
-  const first = rows.findIndex((r) => r.revenue);
-  if (first < 0) return rows;
-  let last = rows.length - 1;
-  while (last > first && !rows[last].revenue) last--;
-  return rows.slice(first, last + 1);
-}
-
-function SmallBars({ data, x, tick, interval }: { data: { revenue: number }[]; x: string; tick?: (v: string) => string; interval: number | 'preserveStartEnd' }) {
-  if (!data.some((d) => d.revenue)) return <ChartEmpty />;
-  return (
-    <ResponsiveContainer width="100%" height={180}>
-      <BarChart data={data} margin={{ left: 0, right: 8 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" vertical={false} />
-        <XAxis dataKey={x} tick={{ fontSize: 11 }} tickFormatter={tick} interval={interval} />
-        <YAxis tick={{ fontSize: 11 }} width={44} tickFormatter={shortMoney} />
-        <Tooltip {...CHART_TOOLTIP} formatter={(v) => [fmtGhs(v), 'Sales']} />
-        <Bar dataKey="revenue" fill="#0D3B6E" radius={[4, 4, 0, 0]} />
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
