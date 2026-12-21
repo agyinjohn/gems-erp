@@ -338,3 +338,33 @@ export function buildExportRows(tab: ReportTab, data: any, period: string): stri
 
 }
 
+
+export interface HrReport {
+  total_employees?: number;
+  active?: number;
+  on_leave?: number;
+  payroll_total?: number;
+  payroll_runs?: number;
+  by_department?: { department: string; count: number }[];
+}
+
+/** The people and payroll export, for roles that only see the HR part of Reports. */
+export function buildHrExportRows(hr: HrReport, period: string): string[][] {
+  const rows: string[][] = [
+    ['GEMS People & Payroll Report'],
+    ['Period', period],
+    ['Generated', new Date().toLocaleString()],
+  ];
+  rows.push(
+    ...sectionHeader('People'),
+    ['Employees', String(hr.total_employees ?? 0)],
+    ['Active', String(hr.active ?? 0)],
+    ['On leave today', String(hr.on_leave ?? 0)],
+    ...sectionHeader('Payroll'),
+    ['Approved payroll total', String(hr.payroll_total ?? 0)],
+    ['Payroll runs', String(hr.payroll_runs ?? 0)],
+    [], ['Headcount by department'], ['Department', 'Active employees'],
+  );
+  (hr.by_department || []).forEach((d) => rows.push([d.department, String(d.count)]));
+  return rows;
+}

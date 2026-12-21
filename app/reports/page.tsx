@@ -6,9 +6,11 @@ import { Spinner } from '@/components/ui';
 import api, { apiCache } from '@/lib/api';
 import ReportsShell from '@/components/reports/ReportsShell';
 import ReportPanels, { type ReportsBundle } from '@/components/reports/ReportPanels';
+import HrReportPanel from '@/components/reports/HrReportPanel';
+import { useAuth } from '@/lib/auth';
 import {
   type DatePreset, getPresetRange, formatPeriodLabel,
-  exportCsv, printReport, buildFullExportRows,
+  exportCsv, printReport, buildFullExportRows, buildHrExportRows,
 } from '@/lib/reportUtils';
 
 const EMPTY: ReportsBundle = {
@@ -22,6 +24,9 @@ const EMPTY: ReportsBundle = {
 };
 
 export default function ReportsPage() {
+  const { user, loading: authLoading } = useAuth();
+  // The HR manager only sees the people and payroll part of Reports.
+  const hrOnly = user?.role === 'hr_manager';
   const [preset, setPreset] = useState<DatePreset>('this_month');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -50,10 +55,17 @@ export default function ReportsPage() {
   }), [dateFrom, dateTo, branchId]);
 
   const load = useCallback(async (silent = false) => {
-    const cacheKey = `/reports?${new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString()}`;
+    const cacheKey = `/reports${hrOnly ? '/hr' : ''}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString()}`;
     if (!silent) setLoading(true);
     setError('');
     try {
+      if (hrOnly) {
+        const hr = (await api.get('/reports/hr', { params })).data.data || {};
+        const bundle: ReportsBundle = { ...EMPTY, hr };
+        apiCache.set(cacheKey, bundle);
+        setData(bundle);
+        return;
+      }
       const endpoints = [
         '/reports/overview',
         '/reports/sales',
@@ -78,10 +90,11 @@ export default function ReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [params]);
+  }, [params, hrOnly]);
 
   useEffect(() => {
-    const cacheKey = `/reports?${new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString()}`;
+    if (authLoading) return; // wait to know the role before choosing what to load
+    const cacheKey = `/reports${hrOnly ? '/hr' : ''}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString()}`;
     const cached = apiCache.get(cacheKey);
     if (cached) {
       setData(cached as ReportsBundle);
@@ -90,7 +103,7 @@ export default function ReportsPage() {
     } else {
       load();
     }
-  }, [load]);
+  }, [load, authLoading]);
 
   const applyPreset = (p: DatePreset) => {
     setPreset(p);
@@ -105,7 +118,7 @@ export default function ReportsPage() {
   return (
     <AppLayout
       title="Reports"
-      subtitle="Full business analysis for the selected period"
+      subtitle={hrOnly ? 'People and payroll for the selected period' : 'Full business analysis for the selected period'}
       allowedRoles={['business_owner', 'super_admin', 'accountant', 'hr_manager']}
     >
       <ReportsShell
@@ -120,15 +133,17 @@ export default function ReportsPage() {
         branches={branches}
         loading={loading}
         onRefresh={load}
-        onExport={() => exportCsv(`gems-report-${Date.now()}.csv`, buildFullExportRows(data, periodLabel))}
-        onPrint={() => printReport(`GEMS Business Report — ${periodLabel}`, 'reports-print-area')}
+        onExport={() => (hrOnly
+          ? exportCsv(`gems-hr-report-${Date.now()}.csv`, buildHrExportRows(data.hr, periodLabel))
+          : exportCsv(`gems-report-${Date.now()}.csv`, buildFullExportRows(data, periodLabel)))}
+        onPrint={() => printReport(`${hrOnly ? 'GEMS People & Payroll Report' : 'GEMS Business Report'} — ${periodLabel}`, 'reports-print-area')}
       >
         {loading ? (
           <div className="py-16"><Spinner /></div>
         ) : error ? (
           <div className="card text-center py-12 text-red-600">{error}</div>
         ) : (
-          <ReportPanels data={data} periodLabel={periodLabel} />
+          hrOnly ? <HrReportPanel hr={data.hr} periodLabel={periodLabel} /> : <ReportPanels data={data} periodLabel={periodLabel} />
         )}
       </ReportsShell>
     </AppLayout>
