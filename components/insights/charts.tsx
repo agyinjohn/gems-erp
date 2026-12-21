@@ -155,11 +155,11 @@ export function SalesCompare({ daily, days }: { daily: S['sales']['daily']; days
   const back = (d: string) => new Date(new Date(`${d}T00:00:00Z`).getTime() - days * 864e5).toISOString().slice(0, 10);
   return (
     <ChartCard
-      title="Daily sales against the period before"
+      title="Money in each day, against the period before"
       subtitle={<>{fmtGhs(now)} in the last {days} days, against {fmtGhs(before)} the {days} days before ({change(now, before)})</>}
       legend={<Legend items={[{ label: `Last ${days} days`, color: C.main }, { label: `The ${days} days before`, color: C.context, kind: 'line' }]} />}
-      table={{ head: ['Day', 'Sales', 'Same day before', 'Change'], rows: [...daily].reverse().map((d) => [day(d.date), fmtGhs(d.revenue), fmtGhs(d.before), change(d.revenue, d.before)]) }}
-      empty={!daily.some((d) => d.revenue || d.before) && 'No sales in either period yet.'}
+      table={{ head: ['Day', 'Money in', 'Same day before', 'Change'], rows: [...daily].reverse().map((d) => [day(d.date), fmtGhs(d.revenue), fmtGhs(d.before), change(d.revenue, d.before)]) }}
+      empty={!daily.some((d) => d.revenue || d.before) && 'Nothing earned in either period yet.'}
     >
       <ResponsiveContainer width="100%" height={240}>
         <ComposedChart data={daily} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -168,7 +168,7 @@ export function SalesCompare({ daily, days }: { daily: S['sales']['daily']; days
           <YAxis tick={TICK} width={44} tickFormatter={shortMoney} axisLine={false} tickLine={false} />
           <Tooltip cursor={{ stroke: C.context, strokeWidth: 1 }} content={(p: TipProps) => {
             const r = rowOf<S['sales']['daily'][number]>(p);
-            return r && <Tip title={day(r.date)} lines={[['Sales', fmtGhs(r.revenue), C.main], [`${day(back(r.date))}`, fmtGhs(r.before), C.context], ['Change', change(r.revenue, r.before)]]} />;
+            return r && <Tip title={day(r.date)} lines={[['Money in', fmtGhs(r.revenue), C.main], [`${day(back(r.date))}`, fmtGhs(r.before), C.context], ['Change', change(r.revenue, r.before)]]} />;
           }} />
           <Area type="linear" dataKey="revenue" stroke={C.main} strokeWidth={2} fill={C.main} fillOpacity={0.1} activeDot={{ r: 4, stroke: '#fff', strokeWidth: 2 }} />
           <Line type="linear" dataKey="before" stroke={C.context} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: '#fff', strokeWidth: 2 }} />
@@ -182,7 +182,7 @@ export function SalesCompare({ daily, days }: { daily: S['sales']['daily']; days
 export function ForecastChart({ forecast }: { forecast: S['sales']['forecast'] }) {
   if (!forecast) {
     return (
-      <ChartCard title="The next 30 days" table={{ head: [], rows: [] }} empty="A forecast appears after two weeks of sales." >{null}</ChartCard>
+      <ChartCard title="The next 30 days" table={{ head: [], rows: [] }} empty="A forecast appears after two weeks of takings." >{null}</ChartCard>
     );
   }
   const last = forecast.history.at(-1);
@@ -195,10 +195,10 @@ export function ForecastChart({ forecast }: { forecast: S['sales']['forecast'] }
   return (
     <ChartCard
       title="The next 30 days"
-      subtitle={<>About <span className="font-semibold text-gray-900">{fmtGhs(forecast.next_30)}</span>, likely between {fmtGhs(forecast.low)} and {fmtGhs(forecast.high)} if the trend of the last {forecast.based_on} days holds. Daily sales are {forecast.trend_pct >= 0 ? 'rising' : 'falling'} about {Math.abs(forecast.trend_pct)}% a month.</>}
-      legend={<Legend items={[{ label: 'Sales each day', color: C.main, kind: 'line' }, { label: 'Trend', color: C.context, kind: 'line' }, { label: 'Expected', color: C.deep, kind: 'dash' }, { label: 'Usual range', color: C.pale }]} />}
+      subtitle={<>About <span className="font-semibold text-gray-900">{fmtGhs(forecast.next_30)}</span>, likely between {fmtGhs(forecast.low)} and {fmtGhs(forecast.high)} if the trend of the last {forecast.based_on} days holds. Daily takings are {forecast.trend_pct >= 0 ? 'rising' : 'falling'} about {Math.abs(forecast.trend_pct)}% a month.</>}
+      legend={<Legend items={[{ label: 'Money in each day', color: C.main, kind: 'line' }, { label: 'Trend', color: C.context, kind: 'line' }, { label: 'Expected', color: C.deep, kind: 'dash' }, { label: 'Usual range', color: C.pale }]} />}
       table={{ head: ['Day', 'Expected', 'Low', 'High'], rows: forecast.ahead.map((a) => [day(a.date), fmtGhs(a.trend), fmtGhs(a.low), fmtGhs(a.high)]) }}
-      footer={<p className="text-xs text-gray-400 mt-2">A straight line through past sales, not a promise. Seasons and promotions are not taken into account.</p>}
+      footer={<p className="text-xs text-gray-400 mt-2">A straight line through past takings, not a promise. Seasons and promotions are not taken into account.</p>}
     >
       <ResponsiveContainer width="100%" height={240}>
         <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -209,7 +209,7 @@ export function ForecastChart({ forecast }: { forecast: S['sales']['forecast'] }
             const r = rowOf<(typeof rows)[number]>(p);
             if (!r) return null;
             return r.actual !== undefined
-              ? <Tip title={day(r.date)} lines={[['Sales', fmtGhs(r.actual), C.main], ['Trend', fmtGhs(r.fit ?? 0), C.context]]} />
+              ? <Tip title={day(r.date)} lines={[['Money in', fmtGhs(r.actual), C.main], ['Trend', fmtGhs(r.fit ?? 0), C.context]]} />
               : <Tip title={`${day(r.date)} (expected)`} lines={[['Expected', fmtGhs(r.ahead ?? 0), C.deep], ['Range', `${fmtGhs(r.range?.[0] ?? 0)} – ${fmtGhs(r.range?.[1] ?? 0)}`]]} />;
           }} />
           <Area dataKey="range" stroke="none" fill={C.pale} fillOpacity={0.9} isAnimationActive={false} activeDot={false} />
@@ -225,24 +225,30 @@ export function ForecastChart({ forecast }: { forecast: S['sales']['forecast'] }
 
 // ── 3. where the money went ──────────────────────────────────────────────────
 export function MoneyWaterfall({ money }: { money: S['money'] }) {
-  const afterGoods = money.sales - money.goods;
-  const steps = [
-    { name: 'Sales', span: [0, money.sales], value: money.sales, color: C.main, sign: '' },
-    { name: 'Cost of goods', span: [Math.min(afterGoods, money.sales), Math.max(afterGoods, money.sales)], value: money.goods, color: C.light, sign: '− ' },
-    { name: 'Expenses', span: [Math.min(afterGoods, money.net), Math.max(afterGoods, money.net)], value: money.expenses, color: C.light, sign: '− ' },
-    { name: money.net < 0 ? 'Loss' : 'Left', span: [Math.min(0, money.net), Math.max(0, money.net)], value: money.net, color: money.net < 0 ? C.loss : C.deep, sign: '' },
+  // Each cost is a step down from what was earned; only the costs there are.
+  const costs = ([['Cost of goods', money.goods], ['Expenses', money.expenses], ['Supplier bills', money.bills || 0], ['Payroll', money.payroll || 0]] as [string, number][])
+    .filter(([name, v]) => v > 0 || name === 'Expenses');
+  let level = money.sales;
+  const steps: { name: string; span: [number, number]; value: number; color: string; sign: string }[] = [
+    { name: 'Money in', span: [0, money.sales], value: money.sales, color: C.main, sign: '' },
   ];
+  for (const [name, v] of costs) {
+    const next = level - v;
+    steps.push({ name, span: [Math.min(level, next), Math.max(level, next)], value: v, color: C.light, sign: '− ' });
+    level = next;
+  }
+  steps.push({ name: money.net < 0 ? 'Loss' : 'Left', span: [Math.min(0, money.net), Math.max(0, money.net)], value: money.net, color: money.net < 0 ? C.loss : C.deep, sign: '' });
   return (
     <ChartCard
       title="Where the money went"
-      subtitle={money.net < 0 ? `Costs were ${fmtGhs(-money.net)} more than sales.` : `${fmtGhs(money.net)} left from ${fmtGhs(money.sales)} in sales${money.sales ? ` (${Math.round((money.net / money.sales) * 100)}p in every cedi)` : ''}.`}
-      table={{ head: ['', 'Amount'], rows: steps.map((s) => [s.name, `${s.sign}${fmtGhs(Math.abs(s.value))}`]) }}
-      empty={!money.sales && !money.expenses && 'No sales or expenses in this period.'}
+      subtitle={money.net < 0 ? `Costs were ${fmtGhs(-money.net)} more than what came in.` : `${fmtGhs(money.net)} left from ${fmtGhs(money.sales)} earned${money.sales ? ` (${Math.round((money.net / money.sales) * 100)}p in every cedi)` : ''}.`}
+      table={{ head: ['', 'Amount'], rows: steps.map((st) => [st.name, `${st.sign}${fmtGhs(Math.abs(st.value))}`]) }}
+      empty={!money.sales && !money.expenses && !money.bills && !money.payroll && 'Nothing earned or spent in this period.'}
     >
       <ResponsiveContainer width="100%" height={240}>
-        <BarChart data={steps} margin={{ top: 20, right: 8, bottom: 0, left: 0 }} barCategoryGap="28%">
+        <BarChart data={steps} margin={{ top: 20, right: 8, bottom: 0, left: 0 }} barCategoryGap="24%">
           <CartesianGrid stroke={C.grid} vertical={false} />
-          <XAxis dataKey="name" tick={TICK} interval={0} axisLine={{ stroke: C.grid }} tickLine={false} />
+          <XAxis dataKey="name" tick={TICK} interval={0} tickFormatter={(v: string) => clip(v, 12)} axisLine={{ stroke: C.grid }} tickLine={false} />
           <YAxis tick={TICK} width={44} tickFormatter={shortMoney} axisLine={false} tickLine={false} />
           <ReferenceLine y={0} stroke={C.context} />
           <Tooltip cursor={{ fill: '#f9fafb' }} content={(p: TipProps) => {
@@ -250,8 +256,98 @@ export function MoneyWaterfall({ money }: { money: S['money'] }) {
             return r && <Tip title={r.name} lines={[['Amount', `${r.sign}${fmtGhs(Math.abs(r.value))}`, r.color]]} />;
           }} />
           <Bar dataKey="span" radius={[4, 4, 4, 4]}>
-            {steps.map((s) => <Cell key={s.name} fill={s.color} />)}
+            {steps.map((st) => <Cell key={st.name} fill={st.color} />)}
             <LabelList dataKey="value" position="top" formatter={(v: unknown) => shortMoney(Math.abs(Number(v)))} style={{ fontSize: 11, fill: '#374151' }} />
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+// ── 3b. where the money came from ────────────────────────────────────────────
+export function SourceBars({ sources }: { sources: S['income']['by_source'] }) {
+  return (
+    <ChartCard
+      title="Where the money came from"
+      subtitle="Each way money comes in, this period against the one before"
+      legend={<Legend items={[{ label: 'This period', color: C.main }, { label: 'Period before', color: C.context }]} />}
+      table={{ head: ['Source', 'Now', 'Share', 'Before', 'Change'], rows: sources.map((x) => [x.label, fmtGhs(x.now), `${x.share}%`, fmtGhs(x.before), x.change === null ? '—' : `${x.change > 0 ? '+' : ''}${x.change}%`]) }}
+      empty={!sources.length && 'Nothing earned in either period.'}
+    >
+      <ResponsiveContainer width="100%" height={Math.max(140, sources.length * 44 + 36)}>
+        <BarChart data={sources} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }} barCategoryGap="24%" barGap={2}>
+          <CartesianGrid stroke={C.grid} horizontal={false} />
+          <XAxis type="number" tick={TICK} tickFormatter={shortMoney} axisLine={false} tickLine={false} />
+          <YAxis type="category" dataKey="label" tick={TICK} width={118} tickFormatter={(v: string) => clip(v, 17)} axisLine={false} tickLine={false} />
+          <Tooltip cursor={{ fill: '#f9fafb' }} content={(p: TipProps) => {
+            const r = rowOf<S['income']['by_source'][number]>(p);
+            return r && <Tip title={r.label} lines={[['This period', fmtGhs(r.now), C.main], ['Share', `${r.share}%`], ['Period before', fmtGhs(r.before), C.context], ['Change', r.change === null ? '—' : `${r.change > 0 ? '+' : ''}${r.change}%`]]} />;
+          }} />
+          <Bar dataKey="now" fill={C.main} radius={[0, 4, 4, 0]} />
+          <Bar dataKey="before" fill={C.context} radius={[0, 4, 4, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+// ── 3c. what customers owe, by how late ──────────────────────────────────────
+export function AgeingBars({ owed, footer }: { owed: S['money']['owed_to_you']; footer?: ReactNode }) {
+  const late = owed.ageing.slice(1).reduce((t, a) => t + a.amount, 0);
+  return (
+    <ChartCard
+      title="What customers owe you"
+      subtitle={<>{fmtGhs(owed.total)} on open invoices, {fmtGhs(late)} of it past due</>}
+      legend={<Legend items={[{ label: 'Not yet due', color: C.light }, { label: 'Past due', color: C.main }]} />}
+      table={{ head: ['', 'Amount'], rows: owed.ageing.map((a) => [a.label, fmtGhs(a.amount)]) }}
+      empty={!owed.total && 'No open invoices.'}
+      footer={footer}
+    >
+      <ResponsiveContainer width="100%" height={220}>
+        <BarChart data={owed.ageing} margin={{ top: 20, right: 8, bottom: 0, left: 0 }} barCategoryGap="24%">
+          <CartesianGrid stroke={C.grid} vertical={false} />
+          <XAxis dataKey="label" tick={TICK} interval={0} tickFormatter={(v: string) => v.replace(' days late', '').replace(' days', '')} axisLine={{ stroke: C.grid }} tickLine={false} />
+          <YAxis tick={TICK} width={44} tickFormatter={shortMoney} axisLine={false} tickLine={false} />
+          <Tooltip cursor={{ fill: '#f9fafb' }} content={(p: TipProps) => {
+            const r = rowOf<S['money']['owed_to_you']['ageing'][number]>(p);
+            return r && <Tip title={r.label} lines={[['Owed', fmtGhs(r.amount), r.label === 'Not yet due' ? C.light : C.main]]} />;
+          }} />
+          <Bar dataKey="amount" radius={[4, 4, 0, 0]} minPointSize={0}>
+            {owed.ageing.map((a, i) => <Cell key={a.label} fill={i ? C.main : C.light} />)}
+            <LabelList dataKey="amount" position="top" formatter={(v: unknown) => (Number(v) ? shortMoney(Number(v)) : '')} style={{ fontSize: 11, fill: '#374151' }} />
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  );
+}
+
+// ── 3d. projects: budget against what is spent or promised ───────────────────
+export function ProjectBudget({ rows }: { rows: S['projects']['rows'] }) {
+  const data = rows.filter((r) => r.budget !== null && (r.budget || r.forecast_cost))
+    .map((r) => ({ ...r, label: `${r.code} ${r.name}`, budget: r.budget || 0, cost: r.forecast_cost || 0 }));
+  const anyOver = data.some((r) => r.over_budget);
+  return (
+    <ChartCard
+      title="Budget against cost"
+      subtitle="Spent so far plus purchase orders raised, against each project's budget"
+      legend={<Legend items={[{ label: 'Budget', color: C.context }, { label: 'Spent or committed', color: C.main }, ...(anyOver ? [{ label: 'Over budget', color: C.loss }] : [])]} />}
+      table={{ head: ['Project', 'Budget', 'Spent or committed', 'Left'], rows: data.map((r) => [r.label, fmtGhs(r.budget), fmtGhs(r.cost), r.over_budget ? `Over by ${fmtGhs(r.cost - r.budget)}` : fmtGhs(r.budget - r.cost)]) }}
+      empty={!data.length && 'No project budgets set.'}
+    >
+      <ResponsiveContainer width="100%" height={Math.max(140, data.length * 44 + 36)}>
+        <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }} barCategoryGap="24%" barGap={2}>
+          <CartesianGrid stroke={C.grid} horizontal={false} />
+          <XAxis type="number" tick={TICK} tickFormatter={shortMoney} axisLine={false} tickLine={false} />
+          <YAxis type="category" dataKey="label" tick={TICK} width={130} tickFormatter={(v: string) => clip(v, 19)} axisLine={false} tickLine={false} />
+          <Tooltip cursor={{ fill: '#f9fafb' }} content={(p: TipProps) => {
+            const r = rowOf<(typeof data)[number]>(p);
+            return r && <Tip title={r.label} lines={[['Budget', fmtGhs(r.budget), C.context], ['Spent or committed', fmtGhs(r.cost), r.over_budget ? C.loss : C.main], [r.over_budget ? 'Over by' : 'Left', fmtGhs(Math.abs(r.budget - r.cost))]]} />;
+          }} />
+          <Bar dataKey="budget" fill={C.context} radius={[0, 4, 4, 0]} />
+          <Bar dataKey="cost" radius={[0, 4, 4, 0]}>
+            {data.map((r) => <Cell key={r.code} fill={r.over_budget ? C.loss : C.main} />)}
           </Bar>
         </BarChart>
       </ResponsiveContainer>
