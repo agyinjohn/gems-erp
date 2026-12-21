@@ -1,18 +1,20 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import AppLayout from '@/components/layout/AppLayout';
 import { ConfirmDialog, toast } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import api from '@/lib/api';
 import {
   Plus, Edit2, Trash2, ClipboardList, Users, CheckCircle2, AlertCircle, ChevronDown,
-  ListTodo, Loader, CalendarRange, Sparkles, Link2Off,
+  ListTodo, Loader, CalendarRange, Sparkles, Link2Off, ListChecks, Share2,
 } from 'lucide-react';
 import TaskCard from '@/components/tasks/TaskCard';
 import WeekStrip from '@/components/tasks/WeekStrip';
 import ProgressRing from '@/components/tasks/ProgressRing';
 import AssignTaskModal, { type TaskForm } from '@/components/tasks/AssignTaskModal';
 import ReportsDue from '@/components/tasks/ReportsDue';
+import TodosPanel from '@/components/tasks/TodosPanel';
 import {
   type Task, type Status, type Person, type Tally,
   localDay, addDays, fromDay, dueLabel, initials, avatarColor, greeting, PRIORITY, STATUS,
@@ -21,11 +23,27 @@ import {
 const EMPTY: TaskForm = { title: '', description: '', due_date: localDay(), priority: 'normal', assignee_ids: [] };
 type Filter = 'all' | 'todo' | 'in_progress' | 'done';
 
+type Tab = 'mine' | 'todos' | 'shared' | 'team';
+
+// A notification can open a tab directly: /tasks?view=todos or ?view=shared.
+// Reading the address needs a Suspense boundary on a prerendered page.
 export default function TasksPage() {
+  return <Suspense fallback={null}><TasksFromAddress /></Suspense>;
+}
+
+function TasksFromAddress() {
+  const view = useSearchParams().get('view');
+  const initial: Tab = view === 'todos' || view === 'shared' || view === 'team' ? view : 'mine';
+  return <TasksView key={initial} initialTab={initial} />;
+}
+
+function TasksView({ initialTab }: { initialTab: Tab }) {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'mine' | 'team'>('mine');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [people, setPeople] = useState<Person[]>([]);
   const canAssign = people.length > 0;
+  const [todoCount, setTodoCount] = useState(0);
+  const [sharedCount, setSharedCount] = useState(0);
 
   // ── My tasks ──
   const [date, setDate] = useState(localDay());
@@ -77,6 +95,11 @@ export default function TasksPage() {
   }, [from, to, filterPerson, filterStatus]);
 
   useEffect(() => { api.get('/tasks/assignable').then(r => setPeople(r.data.data || [])).catch(() => {}); }, []);
+  useEffect(() => {
+    const open = (list: { status: string }[] = []) => list.filter(t => t.status !== 'done').length;
+    api.get('/todos/mine').then(r => setTodoCount(open(r.data.data))).catch(() => {});
+    api.get('/todos/shared').then(r => setSharedCount(open(r.data.data))).catch(() => {});
+  }, []);
   useEffect(() => { loadMine(); }, [loadMine]);
   useEffect(() => { if (tab === 'team' && canAssign) loadTeam(); }, [tab, canAssign, loadTeam]);
 
@@ -171,29 +194,32 @@ export default function TasksPage() {
       <div className="max-w-5xl mx-auto space-y-5">
 
         {/* Tabs + primary action */}
-        <div className="flex items-center gap-3">
-          {canAssign ? (
-            <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm overflow-x-auto max-w-full">
               {([
                 { k: 'mine', l: 'My tasks', icon: ClipboardList, n: counts.all - counts.done },
-                { k: 'team', l: 'Team', icon: Users, n: null },
+                { k: 'todos', l: 'My todos', icon: ListChecks, n: todoCount },
+                { k: 'shared', l: 'Shared with me', icon: Share2, n: sharedCount },
+                ...(canAssign ? [{ k: 'team', l: 'Team', icon: Users, n: null }] : []),
               ] as const).map(t => (
-                <button key={t.k} onClick={() => setTab(t.k)}
-                  className={`inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                <button key={t.k} onClick={() => setTab(t.k as Tab)}
+                  className={`shrink-0 inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                     tab === t.k ? 'bg-[#0D3B6E] text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'
                   }`}>
                   <t.icon className="w-4 h-4" />{t.l}
                   {t.n ? <span className={`text-[11px] px-1.5 rounded-full ${tab === t.k ? 'bg-white/20' : 'bg-gray-100'}`}>{t.n}</span> : null}
                 </button>
               ))}
-            </div>
-          ) : <div />}
-          {canAssign && (
+          </div>
+          {canAssign && (tab === 'mine' || tab === 'team') && (
             <button className="btn-primary !bg-[#0D3B6E] hover:!bg-[#0a2f58] ml-auto shadow-sm" onClick={openNew}>
               <Plus className="w-4 h-4" /> Assign<span className="hidden sm:inline"> task</span>
             </button>
           )}
         </div>
+
+        {tab === 'todos' && <TodosPanel mode="mine" onCounts={setTodoCount} />}
+        {tab === 'shared' && <TodosPanel mode="shared" onCounts={setSharedCount} />}
 
         {tab === 'mine' && (
           <>
