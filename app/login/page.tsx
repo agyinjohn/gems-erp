@@ -4,58 +4,45 @@ import Link from 'next/link';
 import { useAuth, type TwoFactorChallenge } from '@/lib/auth';
 import api from '@/lib/api';
 import {
-  Mail, Lock, Eye, EyeOff, Loader2, ArrowRight,
-  ChevronRight, Package, BarChart3, ShoppingCart,
-  Users, Calculator, Truck, UserCheck, Shield, Sparkles,
-  CheckCircle2, ArrowLeft, KeyRound,
+  Mail, Lock, Eye, EyeOff, Loader2, ArrowRight, ArrowLeft, KeyRound,
+  Package, Shield, Sparkles, CheckCircle2, ChevronRight,
 } from 'lucide-react';
 
-/* ─── constants ──────────────────────────────────────────────────────────── */
-
-// Demo logins are for a seeded demo database only. They stay hidden unless the
-// deployment sets NEXT_PUBLIC_SHOW_DEMO_LOGINS=true, so a live site never
-// advertises passwords.
-const SHOW_DEMO = process.env.NEXT_PUBLIC_SHOW_DEMO_LOGINS === 'true';
-
 const DEMO_ACCOUNTS = [
-  { label: 'Business Owner', email: 'owner@gems-store.com', password: 'Admin@1234', color: 'bg-violet-100 text-violet-700' },
-  { label: 'Sales Staff', email: 'sales@gthink.com', password: 'Staff@1234', color: 'bg-blue-100 text-blue-700' },
-  { label: 'Inventory', email: 'warehouse@gthink.com', password: 'Staff@1234', color: 'bg-cyan-100 text-cyan-700' },
-  { label: 'Accountant', email: 'accounts@gthink.com', password: 'Staff@1234', color: 'bg-emerald-100 text-emerald-700' },
-  { label: 'HR Manager', email: 'hr@gthink.com', password: 'Staff@1234', color: 'bg-pink-100 text-pink-700' },
-  { label: 'Procurement', email: 'procurement@gthink.com', password: 'Staff@1234', color: 'bg-orange-100 text-orange-700' },
+  { label: 'Business Owner', email: 'owner@gems-store.com', password: 'Admin@1234' },
+  { label: 'Sales Staff',    email: 'sales@gthink.com',        password: 'Staff@1234' },
+  { label: 'Inventory',      email: 'warehouse@gthink.com',    password: 'Staff@1234' },
+  { label: 'Accountant',     email: 'accounts@gthink.com',     password: 'Staff@1234' },
+  { label: 'HR Manager',     email: 'hr@gthink.com',           password: 'Staff@1234' },
+  { label: 'Procurement',    email: 'procurement@gthink.com',  password: 'Staff@1234' },
 ];
 
-const MODULES = [
-  { icon: Package, label: 'Stocks & Inventory', desc: 'Real-time stock tracking & alerts' },
-  { icon: ShoppingCart, label: 'Sales, POS & eCommerce', desc: 'Orders, invoices & online storefront' },
-  { icon: Calculator, label: 'Accounting & Finance', desc: 'GL, AP/AR & financial reports' },
-  { icon: Shield, label: 'Payment System', desc: 'Paystack & mobile money integration' },
-  { icon: Truck, label: 'Procurement', desc: 'Suppliers, POs & approvals' },
-  { icon: Users, label: 'HR & Payroll', desc: 'Staff, leave & payslips' },
-  { icon: UserCheck, label: 'CRM', desc: 'Customers & relationships' },
-];
-
-/* ─── main page ─────────────────────────────────────────────────────────── */
 export default function LoginPage() {
   const { login, verifyTwoFactor } = useAuth();
-  const [info, setInfo] = useState('');
-  const [cooldown, setCooldown] = useState(0);
-  const [email, setEmail] = useState('');
+  const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
-  const [showPw, setShowPw] = useState(false);
+  const [showPw, setShowPw]     = useState(false);
   const [showDemo, setShowDemo] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  // Second step: set once the password has been accepted for a two-factor account.
+  const [error, setError]       = useState('');
+  const [loading, setLoading]   = useState(false);
+  const [mounted, setMounted]   = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
+  // Second step, once the password is accepted on a two-factor account.
   const [challenge, setChallenge] = useState<TwoFactorChallenge | null>(null);
-  const [code, setCode] = useState('');
+  const [code, setCode]               = useState('');
   const [useRecovery, setUseRecovery] = useState(false);
+  const [info, setInfo]               = useState('');
+  const [cooldown, setCooldown]       = useState(0);
+
   useEffect(() => {
-    const t = setTimeout(() => setMounted(true), 80);
+    const t = setTimeout(() => setMounted(true), 60);
+    // The api client's base URL already ends in /api.
+    api.get('/auth/login-config')
+      .then(r => setDemoEnabled(r.data?.data?.show_demo_accounts ?? false))
+      .catch(() => {});
     return () => clearTimeout(t);
   }, []);
+
   // Count down until another text/email code may be asked for.
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -70,13 +57,12 @@ export default function LoginPage() {
     try {
       const r = await login(email, password);
       if (r.challenge) {
-        setChallenge(r.challenge); setCode(''); setUseRecovery(false);
+        setChallenge(r.challenge); setCode(''); setUseRecovery(false); setInfo('');
         setCooldown(r.challenge.method === 'totp' ? 0 : r.challenge.resendIn || 30);
-        setInfo('');
         if (r.challenge.sendFailed) setError(r.challenge.message || 'We could not send your code. Try again shortly, or use a recovery code.');
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid email or password. Please try again.');
+      setError(err.response?.data?.message || 'Invalid email or password.');
     } finally {
       setLoading(false);
     }
@@ -90,10 +76,10 @@ export default function LoginPage() {
     try {
       await verifyTwoFactor(challenge.token, useRecovery ? { recovery_code: code.trim() } : { code: code.trim() });
     } catch (err: any) {
-      const status = err.response?.status;
-      setError(err.response?.data?.message || 'That code did not work. Please try again.');
-      // The pass is good for five minutes; once it has lapsed, start over.
-      if (status === 401 && /sign-in has expired|sign in again/i.test(err.response?.data?.message || '')) setChallenge(null);
+      const msg = err.response?.data?.message || 'That code did not work. Please try again.';
+      setError(msg);
+      // The pass lasts five minutes; once it has lapsed, start over.
+      if (err.response?.status === 401 && /sign-in has expired|sign in again/i.test(msg)) setChallenge(null);
     } finally {
       setLoading(false);
     }
@@ -114,6 +100,8 @@ export default function LoginPage() {
     }
   };
 
+  const backToPassword = () => { setChallenge(null); setCode(''); setError(''); setInfo(''); };
+
   const sentBy = challenge?.method === 'sms' ? 'text message' : 'email';
   const codeHint = useRecovery
     ? 'Enter one of the recovery codes you saved when you turned on two-factor sign-in.'
@@ -122,126 +110,147 @@ export default function LoginPage() {
       : `We sent a 6-digit code by ${sentBy} to ${challenge?.destination || 'you'}. It expires in 10 minutes.`;
 
   return (
-    <div className="min-h-dvh flex flex-col lg:flex-row bg-[#060d1a]">
+    <>
+      <style>{`
+        .login-bg {
+          min-height: 100dvh;
+          position: relative;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 2rem 1rem;
+          background-image: url('https://images.unsplash.com/photo-1497366216548-37526070297c?w=1800&q=90&auto=format&fit=crop');
+          background-size: cover;
+          background-position: center;
+          overflow: hidden;
+        }
+        .login-overlay {
+          position: absolute;
+          inset: 0;
+          background: rgba(0,0,0,0.72);
+          pointer-events: none;
+        }
+        .glass-card {
+          background: rgba(255,255,255,0.08);
+          backdrop-filter: blur(32px) saturate(180%);
+          -webkit-backdrop-filter: blur(32px) saturate(180%);
+          border: 1px solid rgba(255,255,255,0.15);
+          box-shadow:
+            0 8px 64px rgba(0,0,0,0.55),
+            0 2px 12px rgba(0,0,0,0.3),
+            inset 0 1px 0 rgba(255,255,255,0.14);
+        }
+        .glass-input {
+          background: rgba(255,255,255,0.08);
+          border: 1px solid rgba(255,255,255,0.15);
+          color: #fff;
+          transition: all 0.2s;
+        }
+        .glass-input::placeholder { color: rgba(255,255,255,0.32); }
+        .glass-input:focus {
+          outline: none;
+          background: rgba(255,255,255,0.13);
+          border-color: rgba(255,255,255,0.45);
+          box-shadow: 0 0 0 3px rgba(255,255,255,0.08);
+        }
+        .glass-btn {
+          background: rgba(255,255,255,0.15);
+          border: 1px solid rgba(255,255,255,0.25);
+          box-shadow: inset 0 1px 0 rgba(255,255,255,0.15);
+          transition: all 0.2s;
+        }
+        .glass-btn:hover:not(:disabled) {
+          background: rgba(255,255,255,0.22);
+          transform: translateY(-1px);
+        }
+        .glass-btn:active:not(:disabled) { transform: scale(0.99); }
+        .glass-demo {
+          background: rgba(255,255,255,0.05);
+          border: 1px dashed rgba(255,255,255,0.18);
+          transition: all 0.2s;
+        }
+        .glass-demo:hover {
+          background: rgba(255,255,255,0.09);
+          border-color: rgba(255,255,255,0.35);
+        }
+        .glass-demo-list {
+          background: rgba(0,0,0,0.2);
+          border: 1px solid rgba(255,255,255,0.1);
+          backdrop-filter: blur(12px);
+        }
+        .glass-demo-row { transition: background 0.15s; }
+        .glass-demo-row:hover { background: rgba(255,255,255,0.07); }
+        @keyframes fadeUp {
+          from { opacity: 0; transform: translateY(20px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .fu  { animation: fadeUp 0.6s cubic-bezier(.22,.68,0,1.15) both; }
+        .fu1 { animation-delay: 0.06s; }
+        .fu2 { animation-delay: 0.14s; }
+        .fu3 { animation-delay: 0.22s; }
+        .fu4 { animation-delay: 0.30s; }
+      `}</style>
 
-      {/* ── LEFT: immersive brand panel ────────────────────────────────────── */}
-      <div className="hidden lg:flex lg:w-[52%] xl:w-[55%] relative flex-col overflow-hidden">
+      <div className="login-bg">
+        {/* Overlay */}
+        <div className="login-overlay" />
 
-        {/* Background photo */}
-        <div className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: "url('https://images.unsplash.com/photo-1497366216548-37526070297c?w=1400&q=80&auto=format&fit=crop')" }} />
+        {/* Glass card */}
+        <div
+          className={`glass-card relative z-10 w-full max-w-[430px] rounded-3xl overflow-hidden transition-all duration-700 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}
+        >
+          {/* Top shimmer line */}
+          <div className="h-[2px] w-full" style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)' }} />
 
-        {/* Dark gradient overlay — keeps text legible */}
-        <div className="absolute inset-0"
-          style={{ background: 'linear-gradient(145deg, rgba(6,13,26,0.92) 0%, rgba(10,22,40,0.88) 40%, rgba(13,59,110,0.80) 100%)' }} />
+          <div className="px-8 pt-8 pb-8">
 
-        {/* Content */}
-        <div className="relative z-10 flex flex-col h-full px-10 xl:px-14 py-10">
-
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-3 group w-fit">
-            <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center group-hover:bg-white/15 transition-colors backdrop-blur-sm">
-              <Package className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <div className="text-white font-bold text-2xl leading-none tracking-tight">GEMS</div>
-              <div className="text-xs text-blue-300/60 font-medium tracking-wide mt-1">GTHINK Enterprise Management System</div>
-            </div>
-          </Link>
-
-          {/* Hero text */}
-          <div className="mt-12 xl:mt-16">
-            <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-amber-400/90 mb-4">
-              <BarChart3 className="w-3.5 h-3.5" />
-              Smart Workplace
-            </div>
-            <h1 className="text-3xl xl:text-4xl font-bold text-white leading-tight tracking-tight">
-              Your entire business.<br />
-              <span className="text-blue-300/80 font-normal">One smart system.</span>
-            </h1>
-
-          </div>
-
-          {/* Feature grid */}
-          <div className="mt-10 grid grid-cols-2 gap-3">
-            {MODULES.map(({ icon: Icon, label, desc }) => (
-              <div key={label} className="flex items-start gap-3 p-3.5 rounded-xl bg-white/[0.05] border border-white/[0.08] hover:bg-white/[0.08] transition-colors">
-                <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0 mt-0.5">
-                  <Icon className="w-3.5 h-3.5 text-blue-300" />
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-white/85">{label}</div>
-                  <div className="text-[10px] text-white/35 mt-0.5 leading-snug">{desc}</div>
+            {/* Logo */}
+            <div className="flex items-center gap-3 mb-8 fu fu1">
+              <div className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)' }}>
+                <Package className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <div className="font-bold text-white text-xl leading-none tracking-tight">GEMS</div>
+                <div className="text-[10px] text-white/40 font-medium tracking-widest uppercase mt-0.5">
+                  GTHINK Enterprise Management
                 </div>
               </div>
-            ))}
-          </div>
-
-          {/* Stats footer */}
-          <div className="mt-auto pt-10 flex items-center gap-8 border-t border-white/8">
-            {[
-              { value: '100+', label: 'Businesses' },
-              { value: '12+', label: 'Modules' },
-              { value: '99.9%', label: 'Uptime' },
-            ].map(s => (
-              <div key={s.label}>
-                <div className="text-xl font-bold text-white tabular-nums">{s.value}</div>
-                <div className="text-[10px] text-blue-300/50 uppercase tracking-wider mt-0.5">{s.label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* ── RIGHT: login form ───────────────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col bg-white">
-
-        {/* Mobile top bar */}
-        <header className="lg:hidden flex items-center justify-between px-5 py-3.5 border-b border-gray-100 bg-white shadow-sm">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#0D3B6E] flex items-center justify-center shadow-sm">
-              <Package className="w-5 h-5 text-white" />
             </div>
-            <div>
-              <div className="font-bold text-[#0D3B6E] text-base leading-none tracking-tight">GEMS</div>
-              <div className="text-[9px] text-gray-400 font-medium tracking-widest uppercase mt-0.5">Enterprise Management</div>
-            </div>
-          </Link>
-          <Link href="/register"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D3B6E] bg-[#0D3B6E]/8 hover:bg-[#0D3B6E]/14 px-4 py-2.5 rounded-xl transition-colors">
-            Sign up <ChevronRight className="w-3.5 h-3.5" />
-          </Link>
-        </header>
 
-        {/* Form area */}
-        <div className="flex-1 flex items-center justify-center px-5 sm:px-10 lg:px-12 xl:px-16 py-6 sm:py-10 lg:py-10">
-          <div
-            className={`w-full max-w-[420px] transition-all duration-700 ease-out ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-5'}`}
-            style={{ transitionDelay: '100ms' }}
-          >
             {/* Heading */}
-            <div className="mb-6 sm:mb-7">
-              <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">Welcome back</h2>
-              <p className="text-gray-500 text-sm mt-1.5 leading-relaxed">Sign in to access your business workspace.</p>
+            <div className="mb-7 fu fu2">
+              <h1 className="text-2xl font-bold text-white tracking-tight">{challenge ? 'Check your code' : 'Welcome back'}</h1>
+              <p className="text-white/45 text-sm mt-1 leading-relaxed">
+                {challenge ? 'One more step to keep your account safe.' : 'Sign in to access your business workspace.'}
+              </p>
             </div>
 
+            {/* Error */}
+            {error && (
+              <div role="alert" className="flex items-start gap-3 px-4 py-3 rounded-xl mb-5 text-sm"
+                style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.35)', color: '#fca5a5' }}>
+                <span className="w-5 h-5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">!</span>
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* Second step: the code */}
             {challenge && (
               <form onSubmit={handleCode} className="space-y-4">
-                {error && (
-                  <div role="alert" className="flex items-start gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200/80 text-red-700 text-sm animate-pop-in">
-                    <span className="w-5 h-5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">!</span>
-                    <span>{error}</span>
-                  </div>
-                )}
-                <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-blue-50 border border-blue-100 text-[#0D3B6E] text-sm">
-                  <KeyRound className="w-4 h-4 mt-0.5 shrink-0" />
+                <div className="flex items-start gap-3 px-4 py-3 rounded-xl text-sm text-white/75"
+                  style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)' }}>
+                  <KeyRound className="w-4 h-4 mt-0.5 shrink-0 text-white/60" />
                   <span>{codeHint}</span>
                 </div>
                 {info && !error && (
-                  <div role="status" className="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-800 text-sm">{info}</div>
+                  <div role="status" className="px-4 py-2.5 rounded-xl text-sm"
+                    style={{ background: 'rgba(16,185,129,0.14)', border: '1px solid rgba(16,185,129,0.35)', color: '#a7f3d0' }}>
+                    {info}
+                  </div>
                 )}
                 <div className="space-y-1.5">
-                  <label htmlFor="code" className="block text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  <label htmlFor="code" className="block text-[11px] font-semibold text-white/50 uppercase tracking-wider">
                     {useRecovery ? 'Recovery code' : challenge.method === 'totp' ? 'Authentication code' : `Code from your ${sentBy}`}
                   </label>
                   <input
@@ -254,29 +263,37 @@ export default function LoginPage() {
                     placeholder={useRecovery ? 'XXXXX-XXXXX' : '000000'}
                     value={code}
                     onChange={e => setCode(useRecovery ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className="w-full h-12 px-4 rounded-xl border border-gray-200 bg-gray-50 text-center text-xl font-bold tracking-[0.3em] text-gray-900 placeholder:text-gray-300 placeholder:tracking-normal focus:outline-none focus:bg-white focus:border-[#0D3B6E]/50 focus:ring-4 focus:ring-[#0D3B6E]/8 transition-all"
+                    className="glass-input w-full h-12 px-4 rounded-xl text-center text-xl font-bold tracking-[0.3em] placeholder:tracking-normal"
                   />
                 </div>
-                <button type="submit" disabled={loading || code.trim().length < (useRecovery ? 10 : 6)}
-                  className="w-full h-12 rounded-xl bg-[#0D3B6E] hover:bg-[#134a82] disabled:opacity-50 text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2">
-                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Verify and sign in <ArrowRight className="w-4 h-4" /></>}
+                <button
+                  type="submit"
+                  disabled={loading || code.trim().length < (useRecovery ? 10 : 6)}
+                  className="glass-btn w-full h-12 rounded-xl disabled:opacity-50 disabled:pointer-events-none text-white font-semibold text-sm flex items-center justify-center gap-2"
+                >
+                  {loading
+                    ? <><Loader2 className="w-4 h-4 animate-spin" /> Checking…</>
+                    : <>Verify and sign in <ArrowRight className="w-4 h-4" /></>
+                  }
                 </button>
                 {challenge.method !== 'totp' && !useRecovery && (
-                  <p className="text-center text-xs text-gray-500">
+                  <p className="text-center text-xs text-white/40">
                     Didn&apos;t get it?{' '}
-                    <button type="button" onClick={resend} disabled={cooldown > 0} className="font-semibold text-[#0D3B6E] hover:underline disabled:text-gray-400 disabled:no-underline">
+                    <button type="button" onClick={resend} disabled={cooldown > 0}
+                      className="font-semibold text-white/75 hover:text-white disabled:text-white/30 transition-colors">
                       {cooldown > 0 ? `Send again in ${cooldown}s` : 'Send a new code'}
                     </button>
                   </p>
                 )}
                 <div className="flex items-center justify-between text-xs">
-                  <button type="button" onClick={() => { setChallenge(null); setCode(''); setError(''); setInfo(''); }} className="inline-flex items-center gap-1 text-gray-500 hover:text-gray-700">
+                  <button type="button" onClick={backToPassword} className="inline-flex items-center gap-1 text-white/45 hover:text-white/80 transition-colors">
                     <ArrowLeft className="w-3.5 h-3.5" /> Back
                   </button>
-                  <button type="button" onClick={() => { setUseRecovery(v => !v); setCode(''); setError(''); }} className="font-semibold text-[#0D3B6E] hover:underline">
+                  <button type="button" onClick={() => { setUseRecovery(v => !v); setCode(''); setError(''); }}
+                    className="font-semibold text-white/60 hover:text-white transition-colors">
                     {useRecovery
                       ? (challenge.method === 'totp' ? 'Use my authenticator app' : `Use the code from my ${sentBy}`)
-                      : challenge.method === 'totp' ? "Can't use your app? Use a recovery code" : 'Use a recovery code instead'}
+                      : 'Use a recovery code instead'}
                   </button>
                 </div>
               </form>
@@ -284,23 +301,14 @@ export default function LoginPage() {
 
             {/* Form */}
             {!challenge && (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4 fu fu3">
 
-              {error && (
-                <div role="alert"
-                  className="flex items-start gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200/80 text-red-700 text-sm animate-pop-in">
-                  <span className="w-5 h-5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">!</span>
-                  <span>{error}</span>
-                </div>
-              )}
-
-              {/* Email */}
               <div className="space-y-1.5">
-                <label htmlFor="email" className="block text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                  Email
+                <label htmlFor="email" className="block text-[11px] font-semibold text-white/50 uppercase tracking-wider">
+                  Email address
                 </label>
                 <div className="relative group">
-                  <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#0D3B6E] transition-colors pointer-events-none" />
+                  <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-white/35 group-focus-within:text-white/70 transition-colors pointer-events-none" />
                   <input
                     id="email"
                     type="email"
@@ -310,24 +318,22 @@ export default function LoginPage() {
                     placeholder="name@company.com"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
-                    className="w-full h-12 pl-10 pr-4 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:bg-white focus:border-[#0D3B6E]/50 focus:ring-4 focus:ring-[#0D3B6E]/8 transition-all"
+                    className="glass-input w-full h-12 pl-10 pr-4 rounded-xl text-sm"
                   />
                 </div>
               </div>
 
-              {/* Password */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label htmlFor="password" className="block text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  <label htmlFor="password" className="block text-[11px] font-semibold text-white/50 uppercase tracking-wider">
                     Password
                   </label>
-                  <Link href="/forgot-password"
-                    className="text-xs font-semibold text-[#0D3B6E] hover:text-[#134a82] transition-colors">
+                  <Link href="/forgot-password" className="text-xs font-semibold text-white/50 hover:text-white/80 transition-colors">
                     Forgot password?
                   </Link>
                 </div>
                 <div className="relative group">
-                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#0D3B6E] transition-colors pointer-events-none" />
+                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-white/35 group-focus-within:text-white/70 transition-colors pointer-events-none" />
                   <input
                     id="password"
                     type={showPw ? 'text' : 'password'}
@@ -336,22 +342,23 @@ export default function LoginPage() {
                     placeholder="••••••••••"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    className="w-full h-12 pl-10 pr-12 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:bg-white focus:border-[#0D3B6E]/50 focus:ring-4 focus:ring-[#0D3B6E]/8 transition-all"
+                    className="glass-input w-full h-12 pl-10 pr-12 rounded-xl text-sm"
                   />
-                  <button type="button"
+                  <button
+                    type="button"
                     onClick={() => setShowPw(v => !v)}
                     aria-label={showPw ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-lg text-white/35 hover:text-white/70 transition-colors"
+                  >
                     {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
-              {/* Submit */}
               <button
                 type="submit"
                 disabled={loading}
-                className="btn-shine w-full h-12 rounded-xl bg-[#0D3B6E] hover:bg-[#134a82] active:scale-[0.99] disabled:opacity-55 disabled:pointer-events-none text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#0D3B6E]/25 transition-all mt-1"
+                className="glass-btn w-full h-12 rounded-xl disabled:opacity-50 disabled:pointer-events-none text-white font-semibold text-sm flex items-center justify-center gap-2 mt-1"
               >
                 {loading
                   ? <><Loader2 className="w-4 h-4 animate-spin" /> Authenticating…</>
@@ -361,58 +368,65 @@ export default function LoginPage() {
             </form>
             )}
 
-            {/* Demo accounts — only when the deployment turns them on */}
-            {SHOW_DEMO && !challenge && (
-            <div className="mt-5">
+            {/* Demo accounts — only shown when platform admin enables it */}
+            {demoEnabled && !challenge && (
+            <div className="fu fu4">
+              {/* Divider */}
+              <div className="flex items-center gap-3 my-5">
+                <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.1)' }} />
+                <span className="text-xs text-white/30">or</span>
+                <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.1)' }} />
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowDemo(v => !v)}
-                className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl border border-dashed border-gray-200 hover:border-[#0D3B6E]/30 hover:bg-blue-50/40 transition-all text-left group"
+                className="glass-demo w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-left"
               >
-                <span className="w-8 h-8 rounded-lg bg-[#0D3B6E]/8 text-[#0D3B6E] flex items-center justify-center shrink-0 group-hover:bg-[#0D3B6E]/12 transition-colors">
+                <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white/60"
+                  style={{ background: 'rgba(255,255,255,0.08)' }}>
                   <Sparkles className="w-4 h-4" />
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-semibold text-gray-800">Try with a demo account</span>
-                  <span className="block text-xs text-gray-400 mt-0.5">Auto-fill credentials by role</span>
+                  <span className="block text-sm font-semibold text-white/80">Try a demo account</span>
+                  <span className="block text-xs text-white/35 mt-0.5">Auto-fill credentials by role</span>
                 </span>
-                <ChevronRight className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200 ${showDemo ? 'rotate-90' : ''}`} />
+                <ChevronRight className={`w-4 h-4 text-white/30 shrink-0 transition-transform duration-200 ${showDemo ? 'rotate-90' : ''}`} />
               </button>
 
               {showDemo && (
-                <div className="mt-2 rounded-xl border border-gray-100 bg-gray-50 divide-y divide-gray-100 overflow-hidden animate-panel-in">
+                <div className="glass-demo-list mt-2 rounded-xl divide-y overflow-hidden" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
                   {DEMO_ACCOUNTS.map(acc => (
                     <button
                       key={acc.email}
                       type="button"
                       onClick={() => { setEmail(acc.email); setPassword(acc.password); setShowDemo(false); setError(''); }}
-                      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white transition-colors text-left group"
+                      className="glass-demo-row w-full flex items-center gap-3 px-4 py-3 text-left group"
+                      style={{ borderColor: 'rgba(255,255,255,0.06)' }}
                     >
-                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 ${acc.color}`}>
+                      <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full shrink-0 bg-white/10 text-white/70">
                         {acc.label}
                       </span>
-                      <span className="text-xs text-gray-400 truncate flex-1">{acc.email}</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-gray-300 group-hover:text-[#0D3B6E] shrink-0 transition-colors" />
+                      <span className="text-xs text-white/35 truncate flex-1">{acc.email}</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-white/20 group-hover:text-white/60 shrink-0 transition-colors" />
                     </button>
                   ))}
                 </div>
               )}
             </div>
             )}
-
-            {/* Footer */}
-            <div className="mt-6 pt-5 border-t border-gray-100 flex flex-col gap-3">
-              <div className="flex items-center justify-center gap-6 text-xs text-gray-400">
+            <div className="mt-6 pt-5 space-y-3" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+              <div className="flex items-center justify-center gap-6 text-xs text-white/30">
                 <span className="inline-flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-[#0D3B6E]/50" /> SSL secured
+                  <Shield className="w-3.5 h-3.5 text-white/30" /> SSL secured
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-green-500/60" /> 14-day free trial
+                  <CheckCircle2 className="w-3.5 h-3.5 text-white/30" /> 14-day free trial
                 </span>
               </div>
-              <p className="text-center text-sm text-gray-400">
+              <p className="text-center text-sm text-white/35">
                 Don&apos;t have an account?{' '}
-                <Link href="/register" className="font-semibold text-[#0D3B6E] hover:underline">
+                <Link href="/register" className="font-semibold text-white/70 hover:text-white transition-colors">
                   Create one free
                 </Link>
               </p>
@@ -420,12 +434,11 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Bottom copyright */}
-        <footer className="px-6 py-3 text-center text-[11px] text-gray-300 border-t border-gray-100">
+        {/* Copyright */}
+        <p className="absolute bottom-4 left-0 right-0 text-center text-[11px] text-white/25 z-10 pointer-events-none">
           © {new Date().getFullYear()} GTHINK Company Limited · GEMS — GTHINK Enterprise Management System
-        </footer>
+        </p>
       </div>
-
-    </div>
+    </>
   );
 }
