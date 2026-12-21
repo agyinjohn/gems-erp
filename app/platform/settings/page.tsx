@@ -34,6 +34,30 @@ export default function PlatformSettingsPage() {
   const [loading, setLoading]   = useState(true);
   const [saving, setSaving]     = useState(false);
   const [tab, setTab]           = useState('plans');
+  // Links such as the sender-name notification open a given tab.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('tab');
+    if (wanted) setTab(wanted);
+  }, []);
+
+  // Sender names businesses have asked to send under
+  type SenderRequest = { tenant_id: string; business_name: string; sender_id: string; status: string; choice: string };
+  const [senderRequests, setSenderRequests] = useState<SenderRequest[] | null>(null);
+  const [deciding, setDeciding] = useState('');
+  const loadSenderRequests = () => api.get('/platform/sms/sender-ids')
+    .then(r => setSenderRequests(r.data.data))
+    .catch(() => setSenderRequests([]));
+  useEffect(() => { if (tab === 'sms' && senderRequests === null) loadSenderRequests(); }, [tab, senderRequests]);
+  const decideSender = async (r: SenderRequest, status: 'approved' | 'rejected') => {
+    setDeciding(r.tenant_id + status);
+    try {
+      await api.patch(`/platform/tenants/${r.tenant_id}/sms/sender-id`, { status });
+      toast.success(`${r.sender_id} ${status === 'approved' ? 'approved' : 'declined'}`);
+      await loadSenderRequests();
+    } catch (e: unknown) {
+      toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not save');
+    } finally { setDeciding(''); }
+  };
   const [showSecret, setShowSecret] = useState(false);
 
   // Plans
@@ -372,7 +396,7 @@ export default function PlatformSettingsPage() {
                     onChange={e => setSmsSenderId(e.target.value)}
                     placeholder="e.g. GEMS"
                   />
-                  <p className="text-xs text-gray-400 mt-1.5">Up to 11 characters — what recipients see as the sender name. Must be registered with mNotify. Tenants may set their own.</p>
+                  <p className="text-xs text-gray-400 mt-1.5">Up to 11 characters — what recipients see as the sender name on mNotify, where it must be registered. Through Gthink, texts use Gthink&apos;s own sender name instead. Businesses may request their own.</p>
                 </div>
               </div>
 
@@ -401,6 +425,52 @@ export default function PlatformSettingsPage() {
                 </div>
                 <p className="text-xs text-gray-400 mt-1.5">Your mNotify account balance — the stock all tenants draw from. Top up directly at mnotify.com when this runs low.</p>
               </div>
+            </div>
+
+            {/* Sender name requests */}
+            <div className="space-y-3">
+              <div>
+                <h3 className="font-semibold text-gray-800 border-b border-gray-100 pb-2">Sender name requests</h3>
+                <p className="text-xs text-gray-400 mt-2">
+                  Businesses that asked to send texts under their own name. Approve a name only once it is registered with
+                  {gthinkKey ? ' Gthink' : ' mNotify'}. Until then, and if declined, their texts go out under {gthinkKey ? "Gthink's" : 'the default'} sender name.
+                </p>
+              </div>
+              {senderRequests === null ? (
+                <p className="text-sm text-gray-400">Loading…</p>
+              ) : senderRequests.length === 0 ? (
+                <p className="text-sm text-gray-400">No business has asked for a sender name yet.</p>
+              ) : (
+                <div className="divide-y divide-gray-100 rounded-xl ring-1 ring-gray-100 max-w-2xl">
+                  {senderRequests.map(r => (
+                    <div key={r.tenant_id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                      <div className="flex-1 min-w-[10rem]">
+                        <p className="text-sm font-semibold text-gray-800">{r.sender_id}</p>
+                        <p className="text-xs text-gray-500">{r.business_name}{r.choice === 'platform' ? ' · currently sending under the platform name' : ''}</p>
+                      </div>
+                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                        r.status === 'approved' ? 'bg-emerald-50 text-emerald-700'
+                          : r.status === 'rejected' ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700'}`}>
+                        {r.status === 'approved' ? 'Approved' : r.status === 'rejected' ? 'Declined' : 'Waiting'}
+                      </span>
+                      <div className="flex gap-2">
+                        {r.status !== 'approved' && (
+                          <button type="button" disabled={!!deciding} onClick={() => decideSender(r, 'approved')}
+                            className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#0D3B6E] text-white disabled:opacity-50">
+                            {deciding === r.tenant_id + 'approved' ? 'Saving…' : 'Approve'}
+                          </button>
+                        )}
+                        {r.status !== 'rejected' && (
+                          <button type="button" disabled={!!deciding} onClick={() => decideSender(r, 'rejected')}
+                            className="text-xs font-semibold px-3 py-1.5 rounded-lg ring-1 ring-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50">
+                            {deciding === r.tenant_id + 'rejected' ? 'Saving…' : 'Decline'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Credit bundles */}

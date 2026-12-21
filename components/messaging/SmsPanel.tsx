@@ -18,6 +18,8 @@ interface Template {
 interface Balance {
   credits: number; is_low: boolean; low_balance_at: number;
   enabled: boolean; sender_id: string; sender_id_status: string;
+  sender_choice?: 'own' | 'platform'; gateway?: 'gthink' | 'mnotify';
+  platform_sender?: string; sending_as?: string; using_fallback?: boolean;
   messages_sent: number; messages_blocked: number;
   bundles: Bundle[];
 }
@@ -114,6 +116,21 @@ export default function SmsPanel() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Sender name: the business's own (once approved) or the platform's.
+  const [senderDraft, setSenderDraft] = useState<string | null>(null);
+  const [senderSaving, setSenderSaving] = useState(false);
+  const saveSender = async (body: { sender_id?: string; sender_choice?: 'own' | 'platform' }) => {
+    setSenderSaving(true);
+    try {
+      const r = await api.put('/sms/settings', body);
+      setBalance(b => (b ? { ...b, ...r.data.data } : b));
+      setSenderDraft(null);
+      if (body.sender_id !== undefined) toast.success(body.sender_id ? 'Sender name sent for approval' : 'Sender name removed');
+    } catch (e: any) {
+      toast.error(e.response?.data?.message || 'Could not save');
+    } finally { setSenderSaving(false); }
+  };
 
   const buy = async (bundle: Bundle) => {
     setBuying(bundle.credits);
@@ -350,6 +367,64 @@ export default function SmsPanel() {
             </div>
           </div>
         </div>
+
+        {/* ── Sender name ── */}
+        {balance && (() => {
+          const platformName = balance.platform_sender || 'GEMS';
+          const own = balance.sender_id;
+          const status = balance.sender_id_status || 'none';
+          const choice = balance.sender_choice || 'own';
+          const draft = senderDraft ?? own;
+          const option = (value: 'own' | 'platform', title: string, sub: string) => (
+            <label className={`flex-1 min-w-[14rem] flex items-start gap-3 rounded-xl px-4 py-3 ring-1 cursor-pointer ${choice === value ? 'ring-[#0D3B6E] bg-blue-50/40' : 'ring-gray-200 hover:bg-gray-50'} ${!isOwner ? 'cursor-not-allowed opacity-70' : ''}`}>
+              <input type="radio" name="sender_choice" className="mt-1 accent-[#0D3B6E]" checked={choice === value}
+                disabled={!isOwner || senderSaving} onChange={() => saveSender({ sender_choice: value })} />
+              <span>
+                <span className="block text-sm font-semibold text-gray-800">{title}</span>
+                <span className="block text-xs text-gray-500 mt-0.5">{sub}</span>
+              </span>
+            </label>
+          );
+          return (
+            <div className="card space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-gray-900">Sender name</h3>
+                  <p className="text-sm text-gray-500 mt-0.5">The name customers see your texts come from.</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-gray-400">Texts go out as</p>
+                  <p className="font-semibold text-gray-900">{balance.sending_as || platformName}</p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                {option('own', own ? `Your sender name: ${own}` : 'Your own sender name',
+                  !own ? 'Request a name below. Until it is approved, texts use the ' + platformName + ' name.'
+                    : status === 'approved' ? 'Approved and ready to use.'
+                    : status === 'rejected' ? `Not approved, so texts use the ${platformName} name. Request a different one below.`
+                    : `Waiting for approval. Until then, texts use the ${platformName} name.`)}
+                {option('platform', `${platformName} sender name`, `Always send under the ${platformName} name, even if yours is approved.`)}
+              </div>
+
+              <div className="flex flex-wrap items-end gap-2 max-w-md">
+                <div className="flex-1 min-w-[10rem]">
+                  <label className="form-label" htmlFor="sender-name">Your sender name</label>
+                  <input id="sender-name" className="form-input" maxLength={11} placeholder="e.g. KOFISTORES"
+                    value={draft} disabled={!isOwner} onChange={e => setSenderDraft(e.target.value)} />
+                </div>
+                <button type="button" className="btn-primary" disabled={!isOwner || senderSaving || draft.trim() === own}
+                  onClick={() => saveSender({ sender_id: draft.trim() })}>
+                  {senderSaving ? 'Saving…' : own && !draft.trim() ? 'Remove' : 'Request'}
+                </button>
+              </div>
+              <p className="text-xs text-gray-400 -mt-2">
+                3 to 11 letters, numbers or spaces. A new name is checked and approved by GEMS before it is used.
+                {!isOwner && ' Only a business owner can change this.'}
+              </p>
+            </div>
+          );
+        })()}
 
         {/* ── Compose — single recipient ── */}
         <div className="card">
