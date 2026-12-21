@@ -59,6 +59,7 @@ export const PAGE_CATALOG: PageDef[] = [
 
   ...ACC,
 
+  { href: '/insights',       label: 'Business analysis', group: 'Reports', legacy: 'reports.view' },
   { href: '/reports',        label: 'Reports',          group: 'Reports', legacy: 'reports.view' },
 
   { href: '/store-settings', label: 'Online Store',     group: 'Settings', legacy: 'branches.manage' },

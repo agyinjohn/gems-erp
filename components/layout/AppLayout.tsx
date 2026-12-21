@@ -19,6 +19,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
   '/service-catalog': 'inventory',
   '/pos':         'pos',
   '/reports':     'reports',
+  '/insights':    'reports',
   '/store-settings': 'online_storefront',
   '/accounting':  'advanced_accounting',
   '/projects':    'projects',
