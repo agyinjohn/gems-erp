@@ -55,6 +55,7 @@ export const PAGE_CATALOG: PageDef[] = [
 
   ...HR,
 
+  { href: '/quotes',         label: 'Quotes',           group: 'Finance', legacy: 'accounting.view' },
   { href: '/payment-logs',   label: 'Payments',         group: 'Finance', legacy: 'accounting.view' },
   { href: '/refunds',        label: 'Refunds',          group: 'Finance', legacy: 'accounting.view' },
   { href: '/payouts',        label: 'Payouts',          group: 'Finance', legacy: null },
