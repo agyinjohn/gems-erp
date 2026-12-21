@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, CheckCheck, Loader } from 'lucide-react';
+import Link from 'next/link';
+import { Bell, CheckCheck, Loader, Settings } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 import { toast } from '@/components/ui';
 import api from '@/lib/api';
@@ -92,9 +93,13 @@ export default function NotificationsPage() {
             <option value="">All categories</option>
             {Object.entries(CATEGORIES).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}
           </select>
+          <Link href="/account/notifications"
+            className="ml-auto inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-100">
+            <Settings className="w-4 h-4" /> Settings
+          </Link>
           {unread > 0 && (
             <button onClick={readAll}
-              className="ml-auto inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-sm font-medium text-[#0D3B6E] hover:bg-blue-50">
+              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-sm font-medium text-[#0D3B6E] hover:bg-blue-50">
               <CheckCheck className="w-4 h-4" /> Mark all read
             </button>
           )}
