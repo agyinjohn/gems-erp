@@ -732,7 +732,6 @@ import { useCounter } from '@/hooks/useCounter';
 const NAV_LINKS = [
   { label: 'Features', href: '#features' },
   { label: 'How it works', href: '#how-it-works' },
-  { label: 'Pricing', href: '#pricing' },
   { label: 'Get in Touch', href: '#contact' },
 ];
 
@@ -822,62 +821,6 @@ const STEPS = [
   { step: '01', title: 'Sign Up', desc: 'Create your business account in under 2 minutes. No credit card required for the 14-day trial.' },
   { step: '02', title: 'Set Up', desc: 'Add your products, staff and branches. Import existing data or start fresh with our guided setup.' },
   { step: '03', title: 'Go Live', desc: 'Your storefront is live, your POS is ready and your team can start working immediately.' },
-];
-
-const PLANS = [
-  {
-    key: 'starter',
-    label: 'Starter',
-    price: 350,
-    desc: 'Perfect for small businesses getting started.',
-    color: 'border-gray-200',
-    badge: 'bg-blue-100 text-blue-700',
-    features: [
-      '1 Branch',
-      '5 Users',
-      'Stocks & Inventory',
-      'Sales & Orders',
-      'POS Terminal',
-      'Basic Financial Reports',
-    ],
-  },
-  {
-    key: 'pro',
-    label: 'Pro',
-    price: 1000,
-    desc: 'For growing businesses that need the full suite.',
-    popular: true,
-    color: 'border-[#0D3B6E]',
-    badge: 'bg-purple-100 text-purple-700',
-    features: [
-      '5 Branches',
-      '20 Users',
-      'All Starter Features',
-      'Online Storefront',
-      'Procurement',
-      'HR & Payroll',
-      'CRM',
-      'Advanced Reports & Financial Analytics',
-      'Priority Support',
-    ],
-  },
-  {
-    key: 'enterprise',
-    label: 'Enterprise',
-    price: 2500,
-    desc: 'For large operations that need everything.',
-    color: 'border-gray-200',
-    badge: 'bg-orange-100 text-orange-700',
-    features: [
-      '15 Branches',
-      'Unlimited Users',
-      'All Pro Features',
-      'Advanced Accounting',
-      'Dedicated Support',
-      'Custom Onboarding',
-      'SLA Guarantee',
-    ],
-  },
 ];
 
 const TESTIMONIALS = [
@@ -1448,56 +1391,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── PRICING ── */}
-      <section id="pricing" className="landing-canvas-white py-24 px-6">
-        <div className="max-w-6xl mx-auto">
-          <Reveal className="text-center mb-14">
-            <span className="landing-eyebrow">Pricing</span>
-            <h2 className="landing-display-heading landing-section-title text-3xl sm:text-4xl font-medium text-gray-900 mb-4">Simple, transparent pricing</h2>
-            <p className="text-gray-500 text-lg">Start free for 14 days. Not charged until day 14. Subscribe to continue.</p>
-          </Reveal>
-
-          {/* Plan cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start mb-6">
-            {PLANS.map((p, pi) => (
-              <Reveal key={p.key} delay={pi * 140} variant={p.popular ? 'scale' : 'up'}>
-                <div className={`relative rounded-2xl border-2 p-7 flex flex-col card-lift hover:shadow-2xl ${p.popular ? 'landing-pricing-popular border-[#0D3B6E] hover:shadow-blue-200' : 'bg-white border-gray-200 hover:border-[#0D3B6E]/40 hover:shadow-blue-50'
-                  }`}>
-                  {p.popular && (
-                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-[#0D3B6E] text-white text-xs font-bold px-4 py-1 rounded-full whitespace-nowrap">
-                      Most Popular
-                    </div>
-                  )}
-                  <span className={`text-xs font-bold px-3 py-1 rounded-full inline-block mb-3 w-fit ${p.badge}`}>{p.label}</span>
-                  <div className="text-4xl font-extrabold text-gray-900 mb-1">
-                    GH₵ {p.price.toLocaleString()}<span className="text-base font-normal text-gray-400">/mo</span>
-                  </div>
-                  <p className="text-xs text-gray-400 mb-2">per month, billed monthly</p>
-                  <p className="text-sm text-gray-500 mb-6 pb-6 border-b border-gray-100">{p.desc}</p>
-                  <ul className="space-y-2.5 flex-1 mb-8">
-                    {p.features.map(f => (
-                      <li key={f} className="flex items-center gap-2.5 text-sm text-gray-700">
-                        <CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0" /> {f}
-                      </li>
-                    ))}
-                  </ul>
-                  <Link href="/register"
-                    className={`w-full text-center font-bold py-3 rounded-xl text-sm transition-colors btn-shine ${p.popular
-                      ? 'bg-[#0D3B6E] hover:bg-[#1A5294] text-white shadow-lg shadow-blue-200'
-                      : 'bg-gray-100 hover:bg-gray-200 text-gray-900'
-                      }`}>
-                    Start free trial
-                  </Link>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-
-          <p className="text-center text-sm text-gray-400 mb-16">All plans include a 14-day free trial. No credit card charged until day 14.</p>
-
-        </div>
-      </section>
-
       {/* ── SERVICES ── */}
       <section className="landing-canvas-pattern py-24 px-6">
         <div className="max-w-5xl mx-auto">
@@ -1573,7 +1466,7 @@ export default function LandingPage() {
           </div>
 
           <p className="text-center text-sm text-gray-400 mt-10">
-            Pricing for professional services is tailored to your business.{' '}
+            Every engagement is shaped around your business.{' '}
             <a href="https://wa.me/233241550366" target="_blank" rel="noreferrer" className="text-[#0D3B6E] font-semibold hover:underline">Reach out to discuss your needs →</a>
           </p>
         </div>
@@ -1727,7 +1620,7 @@ export default function LandingPage() {
                   {contactChannel === 'email' && (
                     <div>
                       <label className="form-label">Subject</label>
-                      <input className="form-input" placeholder="e.g. Question about pricing"
+                      <input className="form-input" placeholder="e.g. Question about a feature"
                         value={contactMsg.subject} onChange={e => setContactMsg(m => ({ ...m, subject: e.target.value }))} />
                     </div>
                   )}
@@ -1836,7 +1729,6 @@ export default function LandingPage() {
                 {[
                   { label: 'Features', href: '#features' },
                   { label: 'How it Works', href: '#how-it-works' },
-                  { label: 'Pricing', href: '#pricing' },
                   { label: 'Demo Store', href: '/store/gems-store' },
                   { label: 'Get Started', href: '/register' },
                   { label: 'Log In', href: '/login' },
