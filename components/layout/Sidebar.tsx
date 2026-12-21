@@ -8,7 +8,7 @@ import {
   Users, UserCheck, BarChart2, Store, Settings, Building2, UserCircle,
   X, Monitor, TrendingUp, CreditCard, ChevronDown,
   MessageCircle, CheckSquare, Wrench, ShoppingBag, BookOpen, History, Wallet, MessageSquare, Briefcase, HardHat, ClipboardList, FileSignature, Hammer, Tag, RotateCcw, Star, CalendarDays, ClipboardCheck, Lightbulb,
-  MessagesSquare, CalendarRange,
+  MessagesSquare, CalendarRange, FolderOpen,
   Database,
 } from 'lucide-react';
 import { isNavAllowed, PRODUCT_MODE, PRODUCT_LABELS } from '@/lib/productMode';
@@ -87,6 +87,7 @@ const navGroups = [
       { href: '/tasks', label: 'My Tasks', icon: CheckSquare, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
       { href: '/team', label: 'Team', icon: MessagesSquare, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
       { href: '/calendar', label: 'Calendar', icon: CalendarRange, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
+      { href: '/documents', label: 'Documents', icon: FolderOpen, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
     ],
   },
   {

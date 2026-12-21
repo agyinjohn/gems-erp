@@ -27,6 +27,7 @@ export const KIND_STYLE: Record<string, { label: string; dot: string; chip: stri
   delivery: { label: 'Delivery', dot: 'bg-cyan-600',    chip: 'bg-cyan-50 text-cyan-900 border-cyan-600' },
   contract: { label: 'Contract', dot: 'bg-indigo-600',  chip: 'bg-indigo-50 text-indigo-900 border-indigo-600' },
   project:  { label: 'Project',  dot: 'bg-indigo-400',  chip: 'bg-indigo-50 text-indigo-900 border-indigo-400' },
+  expiry:   { label: 'Document expires', dot: 'bg-rose-600', chip: 'bg-rose-50 text-rose-900 border-rose-600' },
 };
 export const styleOf = (kind: string) => KIND_STYLE[kind] || KIND_STYLE.event;
 
@@ -37,6 +38,7 @@ export const LAYERS: { key: string; label: string; sources: string[] }[] = [
   { key: 'leave',    label: 'Leave',             sources: ['leave'] },
   { key: 'work',     label: 'Tasks & todos',     sources: ['task', 'todo'] },
   { key: 'business', label: 'Invoices, deliveries, contracts & projects', sources: ['invoice', 'purchase_order', 'contract', 'project'] },
+  { key: 'documents', label: 'Documents expiring', sources: ['document'] },
 ];
 
 export const REMINDER_OPTIONS = [
