@@ -337,6 +337,7 @@ export default function TaskWork({
           stageWord={stageWord}
           canDelete={canManage}
           canWeigh={canManage}
+          canTime={!!myEmployeeId && people.some(p => p.id === myEmployeeId)}
           onClose={() => open(null)}
           onSaved={saved => { setTasks(list => list.map(t => (t.id === saved.id ? { ...t, ...saved } : t))); refreshWork(); }}
           onCounts={(id, counts) => setTasks(list => list.map(t => (t.id === id ? { ...t, ...counts } : t)))}

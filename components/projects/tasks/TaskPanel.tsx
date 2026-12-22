@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '@/lib/api';
 import { toast } from '@/components/ui';
 import {
-  X, Trash2, Paperclip, Send, CheckSquare, Square, Plus, History, MessageSquare, FileText, Loader2, Pencil, Hourglass,
+  X, Trash2, Paperclip, Send, CheckSquare, Square, Plus, History, MessageSquare, FileText, Loader2, Pencil, Hourglass, Timer,
 } from 'lucide-react';
 import type { Milestone, Task, TaskActivity, ProjectDoc, ChecklistItem } from '@/components/projects/types';
 import {
@@ -23,6 +23,8 @@ interface Props {
   canDelete: boolean;
   /** Whether weight (how much the task counts toward its stage) can be set. */
   canWeigh: boolean;
+  /** Whoever is looking is on the project, so can time work on the task. */
+  canTime?: boolean;
   onClose: () => void;
   /** A field changed: the task as the server now has it. */
   onSaved: (task: Task) => void;
@@ -47,7 +49,7 @@ const errText = (e: unknown, fallback: string) =>
  * share one timeline, oldest first, the way a conversation reads.
  */
 export default function TaskPanel({
-  projectId, taskId, initial, people, milestones, allTasks, stageWord, canDelete, canWeigh,
+  projectId, taskId, initial, people, milestones, allTasks, stageWord, canDelete, canWeigh, canTime,
   onClose, onSaved, onDelete, onCounts,
 }: Props) {
   const [task, setTask] = useState<Task | null>(initial || null);
@@ -58,6 +60,8 @@ export default function TaskPanel({
   const [newItem, setNewItem] = useState('');
   const [newLabel, setNewLabel] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [hours, setHours] = useState<{ booked: number; approved: number } | null>(null);
+  const [timing, setTiming] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const base = `/projects/${projectId}/tasks/${taskId}`;
 
@@ -69,6 +73,7 @@ export default function TaskPanel({
       setTask(d.task);
       setActivity(d.activity || []);
       setFiles(d.files || []);
+      setHours(d.hours || null);
       setDraft({ name: d.task.name || '', description: d.task.description || '', estimate: d.task.estimate_hours?.toString() || '' });
     }).catch(e => {
       if (!live) return;
@@ -241,7 +246,28 @@ export default function TaskPanel({
                   if (next !== (task.estimate_hours ?? null)) save({ estimate_hours: next });
                 }}
               />
+              {hours && (hours.booked > 0 || task.estimate_hours) ? (
+                <p className={`text-xs mt-1 ${task.estimate_hours && hours.booked > task.estimate_hours ? 'text-red-600' : 'text-gray-500'}`}>
+                  {hours.booked}h booked{task.estimate_hours ? ` of ${task.estimate_hours}h` : ''}
+                  {hours.booked > hours.approved && <span className="text-gray-400"> ({hours.approved}h approved)</span>}
+                </p>
+              ) : null}
             </Field>
+            {canTime && task.status !== 'done' && (
+              <div className="flex items-end">
+                <button type="button" className="btn-secondary w-full justify-center" disabled={timing}
+                  onClick={async () => {
+                    setTiming(true);
+                    try {
+                      const r = await api.post('/timesheets/timer/start', { project_id: projectId, task_id: taskId });
+                      toast.success(r.data.data.booked ? `Clock started. The one that was running was booked: ${r.data.data.booked.hours}h` : 'Clock started. Stop it on Timesheets.');
+                    } catch (e) { toast.error(errText(e, 'Could not start the clock')); }
+                    finally { setTiming(false); }
+                  }}>
+                  <Timer className="w-4 h-4" /> Start clock
+                </button>
+              </div>
+            )}
             {canWeigh && (
               <Field label={`Counts toward ${stageWord.toLowerCase()}`} id="t-weight">
                 <input

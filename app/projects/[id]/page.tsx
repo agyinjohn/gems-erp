@@ -28,6 +28,7 @@ import ClaimsTab from '@/components/projects/tabs/ClaimsTab';
 import MoneyTab from '@/components/projects/tabs/MoneyTab';
 import CashflowTab from '@/components/projects/tabs/CashflowTab';
 import BillingTab from '@/components/projects/tabs/BillingTab';
+import type { HoursBillingData } from '@/components/projects/HoursBilling';
 import SiteTab from '@/components/projects/tabs/SiteTab';
 import ProjectNotesTab from '@/components/projects/tabs/ProjectNotesTab';
 import ReportsTab from '@/components/projects/tabs/ReportsTab';
@@ -56,7 +57,7 @@ export default function ProjectDetailPage() {
   const [depIssues, setDepIssues] = useState<DependencyIssue[]>([]);
   const [variations, setVariations] = useState<Variation[]>([]);
   const [fin, setFin] = useState<Financials | null>(null);
-  const [billing, setBilling] = useState<{ position: BillingPosition | null; invoices: ProjectInvoice[]; billable_milestones: BillableMilestone[] } | null>(null);
+  const [billing, setBilling] = useState<({ position: BillingPosition | null; invoices: ProjectInvoice[]; billable_milestones: BillableMilestone[] } & Partial<HoursBillingData>) | null>(null);
   const [schedule, setSchedule] = useState<Schedule | null>(null);
   const [baselines, setBaselines] = useState<BaselineRow[]>([]);
   const [cash, setCash] = useState<CashFlow | null>(null);

@@ -9,7 +9,7 @@ import {
   X, Monitor, TrendingUp, CreditCard, ChevronDown,
   MessageCircle, CheckSquare, Wrench, ShoppingBag, BookOpen, History, Wallet, MessageSquare, Briefcase, HardHat, ClipboardList, FileSignature, Hammer, Tag, RotateCcw, Star, CalendarDays, ClipboardCheck, Lightbulb,
   MessagesSquare, CalendarRange, FolderOpen, FileText, HandCoins,
-  Database, ScanBarcode } from 'lucide-react';
+  Database, ScanBarcode, Timer } from 'lucide-react';
 import { isNavAllowed, PRODUCT_MODE, PRODUCT_LABELS } from '@/lib/productMode';
 import { ACCOUNTING_SECTIONS } from '@/lib/accountingNav';
 import { counterName } from '@/lib/counter';
@@ -84,6 +84,7 @@ const navGroups = [
     label: null,
     items: [
       { href: '/tasks', label: 'My Tasks', icon: CheckSquare, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
+      { href: '/timesheets', label: 'Timesheets', icon: Timer, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
       { href: '/team', label: 'Team', icon: MessagesSquare, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
       { href: '/calendar', label: 'Calendar', icon: CalendarRange, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
       { href: '/documents', label: 'Documents', icon: FolderOpen, roles: ['business_owner', 'branch_manager', 'sales_staff', 'warehouse_staff', 'accountant', 'hr_manager', 'procurement_officer', 'employee', 'custom'], permission: null },
@@ -228,6 +229,7 @@ export default function Sidebar({ open, onClose, collapsed }: Props) {
     '/insights': 'reports',
     '/store-settings': 'online_storefront',
     '/projects': 'projects',
+    '/timesheets': 'projects',
     '/contracts': 'projects',
     '/jobs': 'projects',
     '/labour': 'projects',

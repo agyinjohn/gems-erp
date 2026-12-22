@@ -1,6 +1,6 @@
 'use client';
 import { X, CheckCircle, AlertCircle, Info } from 'lucide-react';
-import { ReactNode, useEffect, useState, useCallback } from 'react';
+import { ReactNode, useEffect, useState, useCallback, useId } from 'react';
 
 // ── TOAST ─────────────────────────────────────────────────────────────────────
 type ToastType = 'success' | 'error' | 'info';
@@ -46,15 +46,16 @@ export function ToastContainer() {
 // ── MODAL ────────────────────────────────────────────────────────────────────
 interface ModalProps { open: boolean; onClose: () => void; title: string; children: ReactNode; size?: 'sm'|'md'|'lg'|'xl'; priority?: boolean; }
 export function Modal({ open, onClose, title, children, size = 'md', priority = false }: ModalProps) {
+  const titleId = useId();
   if (!open) return null;
   const widths = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
   return (
     <div className={`fixed inset-0 ${priority ? 'z-[60]' : 'z-50'} flex items-center justify-center p-4`}>
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative bg-white rounded-xl shadow-2xl w-full ${widths[size]} max-h-[90vh] overflow-y-auto`}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={`relative bg-white rounded-xl shadow-2xl w-full ${widths[size]} max-h-[90vh] overflow-y-auto`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h3 className="font-semibold text-gray-900 text-lg">{title}</h3>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"><X className="w-4 h-4 text-gray-500" /></button>
+          <h3 id={titleId} className="font-semibold text-gray-900 text-lg">{title}</h3>
+          <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors"><X className="w-4 h-4 text-gray-500" /></button>
         </div>
         <div className="px-6 py-5">{children}</div>
       </div>
