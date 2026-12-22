@@ -12,7 +12,7 @@ export default function HrLayout({ children }: { children: React.ReactNode }) {
     <AppLayout
       title={meta.title}
       subtitle={meta.subtitle}
-      allowedRoles={['business_owner', 'hr_manager']}
+      allowedRoles={meta.roles || ['business_owner', 'hr_manager']}
     >
       {children}
     </AppLayout>

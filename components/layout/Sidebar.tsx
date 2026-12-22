@@ -139,7 +139,7 @@ const navGroups = [
       href: `/hr/${s.slug}`,
       label: s.label,
       icon: s.icon,
-      roles: ['business_owner', 'hr_manager'],
+      roles: s.roles || ['business_owner', 'hr_manager'],
       permission: 'hr.view',
     })),
   },

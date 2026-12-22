@@ -37,6 +37,7 @@ const PUBLIC_APP_PATHS = [
   '/api-docs',
   '/q',
   '/i',
+  '/careers',
 ];
 
 export function isPublicAppPath(pathname: string): boolean {
