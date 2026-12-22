@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import AppLayout from '@/components/layout/AppLayout';
 import { Modal, Badge, EmptyState, Spinner, toast, ConfirmDialog } from '@/components/ui';
-import { Plus, Search, Eye, CheckCircle, Truck, ClipboardList, Building2, Edit2, Trash2, Send, CreditCard, Download, Printer, XCircle } from 'lucide-react';
+import { Plus, Search, Eye, CheckCircle, Truck, ClipboardList, Building2, Edit2, Trash2, Send, CreditCard, Download, Printer, XCircle, Lightbulb } from 'lucide-react';
+import SuggestedOrders from '@/components/procurement/SuggestedOrders';
 import api, { apiCache } from '@/lib/api';
 import ResponsiveTable from '@/components/ui/ResponsiveTable';
 import PoPrintView from '@/components/procurement/PoPrintView';
@@ -23,7 +24,7 @@ export default function ProcurementPage() {
   const [products, setProducts] = useState<any[]>(() => apiCache.get('/products?is_active=true') || []);
   const [branches, setBranches] = useState<any[]>(() => apiCache.get('/branches') || []);
   const [loading, setLoading] = useState(() => !apiCache.get('/purchase-orders'));
-  const [tab, setTab] = useState<'pos'|'suppliers'>('pos');
+  const [tab, setTab] = useState<'pos'|'suppliers'|'suggested'>('pos');
   const [modal, setModal] = useState<'add_po'|'view_po'|'add_supplier'|'receive'|'cancel_po'|null>(null);
   const [selected, setSelected] = useState<any>(null);
   const [editingPoId, setEditingPoId] = useState<string | null>(null);
@@ -393,6 +394,7 @@ export default function ProcurementPage() {
       <div className="flex flex-col sm:flex-row gap-2 mb-5">
         {([
           { t: 'pos', l: 'Purchase Orders', icon: <ClipboardList className="w-4 h-4" /> },
+          { t: 'suggested', l: 'Suggested orders', icon: <Lightbulb className="w-4 h-4" /> },
           ...(!isWarehouseOnly ? [{ t: 'suppliers', l: 'Suppliers', icon: <Building2 className="w-4 h-4" /> }] : []),
         ]).map(({ t, l, icon }) => (
           <button key={t} onClick={() => setTab(t as any)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 w-full sm:w-auto ${tab===t ? 'bg-[#0D3B6E] text-white' : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'}`}>{icon}{l}</button>
@@ -402,6 +404,10 @@ export default function ProcurementPage() {
           {tab === 'suppliers' && canManagePO && <button className="btn-primary w-full sm:w-auto" onClick={() => { setSelectedSupplier(null); setSupForm({ name:'',email:'',phone:'',address:'',payment_terms:'Net 30',notes:'' }); setError(''); setModal('add_supplier'); }}><Plus className="w-4 h-4" />Add Supplier</button>}
         </div>
       </div>
+
+      {tab === 'suggested' && (
+        <SuggestedOrders branchId={branchFilter} canOrder={canManagePO} onCreated={() => { setTab('pos'); load(); }} />
+      )}
 
       {tab === 'pos' && (
         <>

@@ -150,6 +150,7 @@ const navGroups = [
     items: [
       { href: '/quotes', label: 'Quotes', icon: FileText, roles: ['business_owner', 'branch_manager', 'sales_staff', 'accountant'], permission: null },
       { href: '/receivables', label: 'Receivables', icon: HandCoins, roles: ['business_owner', 'branch_manager', 'accountant'], permission: 'accounting.view' },
+      { href: '/petty-cash', label: 'Petty cash', icon: Wallet, roles: ['business_owner', 'branch_manager', 'accountant'], permission: 'accounting.view' },
       { href: '/payment-logs', label: 'Payments', icon: CreditCard, roles: ['business_owner', 'branch_manager', 'accountant'], permission: 'accounting.view' },
       { href: '/refunds', label: 'Refunds', icon: RotateCcw, roles: ['business_owner', 'branch_manager', 'accountant'], permission: 'accounting.view' },
       { href: '/payouts', label: 'Payouts', icon: Wallet, roles: ['business_owner', 'branch_manager'], permission: null },

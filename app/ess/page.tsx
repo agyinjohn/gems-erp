@@ -10,6 +10,7 @@ import Payslip from '@/components/hr/Payslip';
 import StarRating from '@/components/hr/StarRating';
 import AppraisalForm from '@/components/hr/AppraisalForm';
 import HrConfirmModal from '@/components/hr/HrConfirmModal';
+import MyPettyCash from '@/components/ess/MyPettyCash';
 
 const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const days = (start: string, end: string) => Math.ceil((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1;
@@ -222,6 +223,7 @@ export default function ESSPage() {
 
   return (
     <AppLayout title="My Portal" subtitle="Your personal workspace" allowedRoles={ALL_ROLES}>
+      <MyPettyCash />
 
       {/* Tab bar */}
       <div className="mb-6">
