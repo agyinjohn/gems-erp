@@ -5,9 +5,9 @@ import { toast } from '@/components/ui';
 import {
   X, Trash2, Paperclip, Send, CheckSquare, Square, Plus, History, MessageSquare, FileText, Loader2, Pencil, Hourglass, Timer,
 } from 'lucide-react';
-import type { Milestone, Task, TaskActivity, ProjectDoc, ChecklistItem } from '@/components/projects/types';
+import type { Milestone, Task, TaskActivity, ProjectDoc, ChecklistItem, Delivery } from '@/components/projects/types';
 import {
-  STATUSES, STATUS_LABEL, STATUS_DOT, PRIORITIES, PRIORITY_LABEL, assigneeId, dayKey, dueState, DUE_TONE, shortDay, type ProjectPerson,
+  STATUSES, STATUS_LABEL, STATUS_DOT, PRIORITIES, PRIORITY_LABEL, TASK_TYPES, TYPE_LABEL, POINT_SCALE, assigneeId, dayKey, dueState, DUE_TONE, shortDay, type ProjectPerson,
 } from './meta';
 
 interface Props {
@@ -25,6 +25,8 @@ interface Props {
   canWeigh: boolean;
   /** Whoever is looking is on the project, so can time work on the task. */
   canTime?: boolean;
+  /** Software projects: sprints and releases to plan the task into. */
+  delivery?: Delivery | null;
   onClose: () => void;
   /** A field changed: the task as the server now has it. */
   onSaved: (task: Task) => void;
@@ -36,6 +38,7 @@ interface Props {
 const FIELD_LABEL: Record<string, string> = {
   status: 'status', priority: 'priority', assignee: 'assignee', due_date: 'due date', start_date: 'start date',
   estimate_hours: 'estimate', stage: 'stage', name: 'name', waits_for: 'what it waits for',
+  type: 'kind', story_points: 'points', sprint: 'sprint', release: 'release',
 };
 const when = (d: string) => new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const errText = (e: unknown, fallback: string) =>
@@ -49,7 +52,7 @@ const errText = (e: unknown, fallback: string) =>
  * share one timeline, oldest first, the way a conversation reads.
  */
 export default function TaskPanel({
-  projectId, taskId, initial, people, milestones, allTasks, stageWord, canDelete, canWeigh, canTime,
+  projectId, taskId, initial, people, milestones, allTasks, stageWord, canDelete, canWeigh, canTime, delivery,
   onClose, onSaved, onDelete, onCounts,
 }: Props) {
   const [task, setTask] = useState<Task | null>(initial || null);
@@ -218,6 +221,37 @@ export default function TaskPanel({
                 {PRIORITIES.map(p => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
               </select>
             </Field>
+            {delivery && (
+              <>
+                <Field label="Kind" id="t-type">
+                  <select id="t-type" className="form-input" value={task.type || 'task'} onChange={e => save({ type: e.target.value })}>
+                    {TASK_TYPES.map(t => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+                  </select>
+                </Field>
+                <Field label="Points" id="t-points">
+                  <select id="t-points" className="form-input" value={task.story_points ?? ''} onChange={e => save({ story_points: e.target.value === '' ? null : Number(e.target.value) })}>
+                    <option value="">Not sized</option>
+                    {[...new Set([...POINT_SCALE, ...(task.story_points != null ? [task.story_points] : [])])].sort((a, b) => a - b).map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </Field>
+                <Field label="Sprint" id="t-sprint">
+                  <select id="t-sprint" className="form-input" value={task.sprint_id || ''} onChange={e => save({ sprint_id: e.target.value || null })}>
+                    <option value="">Backlog</option>
+                    {delivery.sprints.filter(s => s.status !== 'completed' || s.id === task.sprint_id).map(s => (
+                      <option key={s.id} value={s.id} disabled={s.status === 'completed'}>{s.name}{s.status === 'active' ? ' (running)' : s.status === 'completed' ? ' (finished)' : ''}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Release" id="t-release">
+                  <select id="t-release" className="form-input" value={task.release_id || ''} onChange={e => save({ release_id: e.target.value || null })}>
+                    <option value="">None</option>
+                    {delivery.releases.filter(r => r.status === 'planned' || r.id === task.release_id).map(r => (
+                      <option key={r.id} value={r.id} disabled={r.status === 'released'}>{r.name}{r.status === 'released' ? ' (shipped)' : ''}</option>
+                    ))}
+                  </select>
+                </Field>
+              </>
+            )}
             <Field label="Assigned to" id="t-assignee">
               <select id="t-assignee" className="form-input" value={assigneeId(task)} onChange={e => save({ assignee_id: e.target.value || null })}>
                 <option value="">Nobody yet</option>

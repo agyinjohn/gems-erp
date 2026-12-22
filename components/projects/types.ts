@@ -23,6 +23,33 @@ export interface Task {
   depends_on?: string[];
   assignee_id?: { _id?: string; id?: string; name: string } | null;
   comment_count?: number; file_count?: number;
+  /** Software projects: kind of work, size, and where it is planned. */
+  type?: TaskType; story_points?: number | null;
+  sprint_id?: string | null; release_id?: string | null;
+}
+export type TaskType = 'task' | 'feature' | 'bug' | 'chore';
+export interface Sprint {
+  id: string; name: string; goal: string; status: 'planned' | 'active' | 'completed';
+  start_date: string; end_date: string; started_at: string | null; completed_at: string | null;
+  committed_points: number; completed_points: number; carried_count: number;
+  task_count: number; done_count: number; points: number; unestimated: number;
+}
+export interface Release {
+  id: string; name: string; description: string; status: 'planned' | 'released';
+  target_date: string | null; released_at: string | null; notes: string;
+  task_count: number; done_count: number; open_bugs: number;
+}
+export interface Burndown {
+  committed: number; scope: number;
+  days: { day: string; ideal: number; remaining: number | null }[];
+}
+export interface Delivery {
+  sprints: Sprint[];
+  active_sprint_id: string | null;
+  burndown: Burndown | null;
+  velocity: { average: number | null; recent: { id: string; name: string; committed: number; completed: number }[] };
+  backlog: { count: number; points: number; unestimated: number };
+  releases: Release[];
 }
 /** A task planned to start before something it waits for is due. */
 export interface DependencyIssue {

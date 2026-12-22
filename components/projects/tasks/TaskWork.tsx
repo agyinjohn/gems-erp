@@ -1,17 +1,19 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import { toast } from '@/components/ui';
 import {
-  Plus, LayoutGrid, List, Search, MessageSquare, Paperclip, CheckSquare, Calendar, GripVertical, ChartGantt, Hourglass, AlertTriangle,
+  Plus, LayoutGrid, List, Search, MessageSquare, Paperclip, CheckSquare, Calendar, GripVertical, ChartGantt, Hourglass, AlertTriangle, Zap, Rocket,
 } from 'lucide-react';
-import type { Milestone, Task, TaskStatus, DependencyIssue } from '@/components/projects/types';
+import type { Milestone, Task, TaskStatus, TaskType, DependencyIssue, Delivery } from '@/components/projects/types';
 import TaskPanel from './TaskPanel';
 import Timeline from './Timeline';
+import Sprints from './Sprints';
+import Releases from './Releases';
 import {
   STATUSES, STATUS_LABEL, STATUS_DOT, STATUS_BADGE, PRIORITIES, PRIORITY_LABEL, PRIORITY_BADGE,
-  assigneeId, dueState, dueText, DUE_TONE, between, type ProjectPerson,
+  assigneeId, dueState, dueText, DUE_TONE, between, TASK_TYPES, TYPE_LABEL, TYPE_BADGE, POINT_SCALE, type ProjectPerson,
 } from './meta';
 
 interface Props {
@@ -28,9 +30,11 @@ interface Props {
   /** Tasks planned to start before something they wait for is due. */
   depIssues: DependencyIssue[];
   removeIt: (what: string, url: string, name: string) => void;
+  /** Software projects: sprints, the backlog, points and releases. */
+  sprintsOn?: boolean;
 }
 
-type View = 'board' | 'list' | 'timeline';
+type View = 'board' | 'list' | 'timeline' | 'sprints' | 'releases';
 const VIEW_KEY = 'gems_project_task_view';
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -53,15 +57,31 @@ function setTaskInAddress(taskId: string | null) {
  * can add and move tasks; the lead and managers can also delete them.
  */
 export default function TaskWork({
-  projectId, tasks, setTasks, refreshWork, milestones, people, stageWord, canManage, myEmployeeId, depIssues, removeIt,
+  projectId, tasks, setTasks, refreshWork, milestones, people, stageWord, canManage, myEmployeeId, depIssues, removeIt, sprintsOn = false,
 }: Props) {
   const search = useSearchParams();
-  const [view, setViewState] = useState<View>(() => {
+  const [savedView, setViewState] = useState<View>(() => {
     try {
-      const v = window.localStorage.getItem(VIEW_KEY);
-      return v === 'list' || v === 'timeline' ? v : 'board';
+      const v = window.localStorage.getItem(VIEW_KEY) as View | null;
+      return v && ['list', 'timeline', 'sprints', 'releases'].includes(v) ? v : 'board';
     } catch { return 'board'; }
   });
+  // Sprint views only exist on software projects.
+  const view: View = !sprintsOn && (savedView === 'sprints' || savedView === 'releases') ? 'board' : savedView;
+
+  // Sprints and releases, read again whenever the tasks change.
+  const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const loadDelivery = useCallback(async () => {
+    if (!sprintsOn) return;
+    try { setDelivery((await api.get(`/projects/${projectId}/delivery`)).data.data); } catch { /* the board works without it */ }
+  }, [projectId, sprintsOn]);
+  useEffect(() => {
+    if (!sprintsOn) return;
+    let live = true;
+    api.get(`/projects/${projectId}/delivery`).then(r => { if (live) setDelivery(r.data.data); }).catch(() => {});
+    return () => { live = false; };
+  }, [projectId, sprintsOn, tasks]);
+  const reloadAll = async () => { await refreshWork(); await loadDelivery(); };
   const setView = (v: View) => { setViewState(v); try { window.localStorage.setItem(VIEW_KEY, v); } catch { /* fine */ } };
   const [openId, setOpenId] = useState<string | null>(() => search.get('task'));
   const open = (id: string | null) => { setOpenId(id); setTaskInAddress(id); };
@@ -72,6 +92,8 @@ export default function TaskWork({
   const [labelF, setLabelF] = useState('');
   const [stage, setStage] = useState('');
   const [hideDone, setHideDone] = useState(false);
+  const [sprintF, setSprintF] = useState('');
+  const [typeF, setTypeF] = useState('');
 
   const allLabels = useMemo(() => [...new Set(tasks.flatMap(t => t.labels || []))].sort((a, b) => a.localeCompare(b)), [tasks]);
   const filtered = useMemo(() => tasks.filter(t => {
@@ -84,9 +106,13 @@ export default function TaskWork({
     if (stage === 'none' && t.milestone_id) return false;
     if (stage && stage !== 'none' && t.milestone_id !== stage) return false;
     if (hideDone && t.status === 'done') return false;
+    if (typeF && (t.type || 'task') !== typeF) return false;
+    if (sprintF === 'current' && (!delivery?.active_sprint_id || t.sprint_id !== delivery.active_sprint_id)) return false;
+    if (sprintF === 'backlog' && t.sprint_id) return false;
+    if (sprintF && sprintF !== 'current' && sprintF !== 'backlog' && t.sprint_id !== sprintF) return false;
     return true;
-  }), [tasks, q, who, priority, labelF, stage, hideDone, myEmployeeId]);
-  const filtering = !!(q || who || priority || labelF || stage);
+  }), [tasks, q, who, priority, labelF, stage, hideDone, myEmployeeId, typeF, sprintF, delivery]);
+  const filtering = !!(q || who || priority || labelF || stage || typeF || sprintF);
 
   const byPosition = (a: Task, b: Task) => (a.position ?? 0) - (b.position ?? 0);
 
@@ -122,7 +148,7 @@ export default function TaskWork({
   };
 
   // ── quick add ──
-  const [form, setForm] = useState({ name: '', assignee_id: '', due_date: '', priority: 'normal', milestone_id: '' });
+  const [form, setForm] = useState({ name: '', assignee_id: '', due_date: '', priority: 'normal', milestone_id: '', type: 'task' as TaskType, points: '' });
   const [adding, setAdding] = useState(false);
   const add = async () => {
     if (!form.name.trim()) { toast.error('Give the task a name'); return; }
@@ -135,6 +161,13 @@ export default function TaskWork({
         priority: form.priority,
         // With the list filtered to one stage, new work lands in it.
         milestone_id: form.milestone_id || (stage && stage !== 'none' ? stage : undefined),
+        ...(sprintsOn ? {
+          type: form.type,
+          story_points: form.points === '' ? undefined : Number(form.points),
+          // With the board showing one sprint, new work lands in it.
+          sprint_id: sprintF === 'current' ? delivery?.active_sprint_id || undefined
+            : sprintF && sprintF !== 'backlog' ? sprintF : undefined,
+        } : {}),
       });
       setForm(f => ({ ...f, name: '' }));
       await refreshWork();
@@ -156,12 +189,13 @@ export default function TaskWork({
             Tasks roll up into their {stageWord.toLowerCase()}. In progress and in review count as half done.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs text-gray-400 font-medium whitespace-nowrap">
             {tasks.filter(t => t.status === 'done').length}/{tasks.length} done
           </span>
-          <div role="group" aria-label="Show tasks as" className="inline-flex rounded-lg ring-1 ring-gray-200 p-0.5">
-            {([['board', LayoutGrid, 'Board'], ['list', List, 'List'], ['timeline', ChartGantt, 'Timeline']] as const).map(([v, Icon, text]) => (
+          <div role="group" aria-label="Show tasks as" className="inline-flex flex-wrap rounded-lg ring-1 ring-gray-200 p-0.5">
+            {([['board', LayoutGrid, 'Board'], ['list', List, 'List'], ['timeline', ChartGantt, 'Timeline'],
+              ...(sprintsOn ? [['sprints', Zap, 'Sprints'], ['releases', Rocket, 'Releases']] as const : [])] as const).map(([v, Icon, text]) => (
               <button
                 key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md ${view === v ? 'bg-[#0D3B6E] text-white' : 'text-gray-600 hover:bg-gray-50'}`}
@@ -202,11 +236,25 @@ export default function TaskWork({
             {allLabels.map(l => <option key={l} value={l}>{l}</option>)}
           </select>
         )}
+        {sprintsOn && (
+          <>
+            <select aria-label="Sprint" className="form-input !w-auto !py-1.5 text-sm" value={sprintF} onChange={e => setSprintF(e.target.value)}>
+              <option value="">Every sprint</option>
+              {delivery?.active_sprint_id && <option value="current">Current sprint</option>}
+              <option value="backlog">Backlog</option>
+              {(delivery?.sprints || []).map(sp => <option key={sp.id} value={sp.id}>{sp.name}{sp.status === 'completed' ? ' (done)' : ''}</option>)}
+            </select>
+            <select aria-label="Kind" className="form-input !w-auto !py-1.5 text-sm" value={typeF} onChange={e => setTypeF(e.target.value)}>
+              <option value="">Any kind</option>
+              {TASK_TYPES.map(t => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+            </select>
+          </>
+        )}
         <label className="inline-flex items-center gap-1.5 text-sm text-gray-600 whitespace-nowrap">
           <input type="checkbox" checked={hideDone} onChange={e => setHideDone(e.target.checked)} /> Hide done
         </label>
         {filtering && (
-          <button type="button" className="text-xs font-semibold text-[#0D3B6E] hover:underline" onClick={() => { setQ(''); setWho(''); setPriority(''); setLabelF(''); setStage(''); }}>
+          <button type="button" className="text-xs font-semibold text-[#0D3B6E] hover:underline" onClick={() => { setQ(''); setWho(''); setPriority(''); setLabelF(''); setStage(''); setTypeF(''); setSprintF(''); }}>
             Clear filters
           </button>
         )}
@@ -216,7 +264,13 @@ export default function TaskWork({
         <Clashes issues={depIssues} projectId={projectId} refreshWork={refreshWork} onOpen={open} />
       )}
 
-      {tasks.length === 0 ? (
+      {view === 'sprints' && sprintsOn ? (
+        delivery ? <Sprints projectId={projectId} tasks={tasks} delivery={delivery} canManage={canManage} reload={reloadAll} onOpen={open} change={change} />
+          : <p className="text-sm text-gray-400 mb-4">Loading sprints…</p>
+      ) : view === 'releases' && sprintsOn ? (
+        delivery ? <Releases projectId={projectId} tasks={tasks} delivery={delivery} canManage={canManage} reload={reloadAll} onOpen={open} />
+          : <p className="text-sm text-gray-400 mb-4">Loading releases…</p>
+      ) : tasks.length === 0 ? (
         <p className="text-sm text-gray-400 mb-4">No tasks yet. Add the first below.</p>
       ) : view === 'timeline' ? (
         <Timeline tasks={filtered} milestones={milestones} issues={depIssues} stageWord={stageWord} onOpen={open} />
@@ -278,12 +332,12 @@ export default function TaskWork({
           onStatus={(t, status) => change(t, { status })}
         />
       )}
-      {tasks.length > 0 && filtered.length === 0 && (
+      {view !== 'sprints' && view !== 'releases' && tasks.length > 0 && filtered.length === 0 && (
         <p className="text-sm text-gray-400 mb-4">No tasks match these filters.</p>
       )}
 
       {/* Quick add */}
-      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 border-t border-gray-100 pt-4">
+      {view !== 'sprints' && view !== 'releases' && <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 border-t border-gray-100 pt-4">
         <div className="col-span-2">
           <label htmlFor="new-task" className="form-label text-xs">New task</label>
           <input
@@ -323,7 +377,24 @@ export default function TaskWork({
             </select>
           </div>
         )}
-      </div>
+        {sprintsOn && (
+          <>
+            <div>
+              <label htmlFor="new-task-type" className="form-label text-xs">Kind</label>
+              <select id="new-task-type" className="form-input" value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value as TaskType }))}>
+                {TASK_TYPES.map(t => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="new-task-pts" className="form-label text-xs">Points</label>
+              <select id="new-task-pts" className="form-input" value={form.points} onChange={e => setForm(f => ({ ...f, points: e.target.value }))}>
+                <option value="">—</option>
+                {POINT_SCALE.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </div>
+          </>
+        )}
+      </div>}
 
       {openId && (
         <TaskPanel
@@ -338,6 +409,7 @@ export default function TaskWork({
           canDelete={canManage}
           canWeigh={canManage}
           canTime={!!myEmployeeId && people.some(p => p.id === myEmployeeId)}
+          delivery={sprintsOn ? delivery : null}
           onClose={() => open(null)}
           onSaved={saved => { setTasks(list => list.map(t => (t.id === saved.id ? { ...t, ...saved } : t))); refreshWork(); }}
           onCounts={(id, counts) => setTasks(list => list.map(t => (t.id === id ? { ...t, ...counts } : t)))}
@@ -362,8 +434,10 @@ function TaskCard({ t, stage, onOpen, waitingOn, early }: { t: Task; stage?: str
         <p className={`flex-1 text-sm font-medium leading-snug ${t.status === 'done' ? 'text-gray-400 line-through' : 'text-gray-800'}`}>{t.name}</p>
         <GripVertical className="w-3.5 h-3.5 text-gray-300 opacity-0 group-hover:opacity-100 flex-shrink-0 mt-0.5" aria-hidden />
       </div>
-      {(pri !== 'normal' || (t.labels || []).length > 0) && (
+      {(pri !== 'normal' || (t.labels || []).length > 0 || (t.type && t.type !== 'task') || t.story_points != null) && (
         <div className="flex flex-wrap gap-1 mt-1.5">
+          {t.type && t.type !== 'task' && <span className={`text-[10px] font-semibold rounded px-1.5 py-0.5 ${TYPE_BADGE[t.type]}`}>{TYPE_LABEL[t.type]}</span>}
+          {t.story_points != null && <span className="text-[10px] font-semibold rounded px-1.5 py-0.5 bg-gray-100 text-gray-700" title="Story points">{t.story_points} pt{t.story_points === 1 ? '' : 's'}</span>}
           {pri !== 'normal' && <span className={`text-[10px] font-semibold rounded px-1.5 py-0.5 ${PRIORITY_BADGE[pri]}`}>{PRIORITY_LABEL[pri]}</span>}
           {(t.labels || []).slice(0, 3).map(l => <span key={l} className="text-[10px] rounded px-1.5 py-0.5 bg-[#0D3B6E]/5 text-[#0D3B6E]">{l}</span>)}
         </div>

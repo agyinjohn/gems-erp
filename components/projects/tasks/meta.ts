@@ -1,4 +1,4 @@
-import type { Task, TaskPriority, TaskStatus } from '@/components/projects/types';
+import type { Task, TaskPriority, TaskStatus, TaskType } from '@/components/projects/types';
 
 /**
  * How project tasks read on screen: the board's columns, priority tones and
@@ -23,6 +23,13 @@ export const PRIORITY_LABEL: Record<TaskPriority, string> = { urgent: 'Urgent', 
 export const PRIORITY_BADGE: Record<TaskPriority, string> = {
   urgent: 'bg-red-50 text-red-700', high: 'bg-orange-50 text-orange-700', normal: 'bg-gray-100 text-gray-500', low: 'bg-gray-50 text-gray-400',
 };
+export const TASK_TYPES: TaskType[] = ['task', 'feature', 'bug', 'chore'];
+export const TYPE_LABEL: Record<TaskType, string> = { task: 'Task', feature: 'Feature', bug: 'Bug', chore: 'Chore' };
+export const TYPE_BADGE: Record<TaskType, string> = {
+  task: 'bg-gray-100 text-gray-600', feature: 'bg-violet-50 text-violet-700', bug: 'bg-red-50 text-red-700', chore: 'bg-slate-100 text-slate-600',
+};
+/** The usual sizes; any number from 0 to 100 is allowed. */
+export const POINT_SCALE = [0, 1, 2, 3, 5, 8, 13, 20];
 export const PRIORITY_RANK: Record<TaskPriority, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
 
 export const assigneeId = (t: Task) => (t.assignee_id ? String(t.assignee_id._id || t.assignee_id.id || '') : '');

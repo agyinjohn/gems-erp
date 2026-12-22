@@ -173,6 +173,7 @@ export default function ProgressTab({
         myEmployeeId={myEmployeeId}
         depIssues={depIssues}
         removeIt={removeIt}
+        sprintsOn={!!profile.capabilities.sprints}
       />
     </>
   );

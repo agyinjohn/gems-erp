@@ -18,6 +18,8 @@ export interface ProjectTypeProfile {
     time_claims: boolean;
     retention: boolean;
     certificate: boolean;
+    /** Sprints, backlog, story points and releases (software). */
+    sprints?: boolean;
   };
   terms: {
     stage: string; stages: string;
