@@ -10,9 +10,23 @@ export interface Milestone {
   planned_start?: string; planned_end?: string; actual_end?: string;
   status: string; progress_pct: number; billable_amount: number;
 }
+export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'blocked';
+export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
+export interface ChecklistItem { _id?: string; id?: string; text: string; done: boolean; done_at?: string | null }
 export interface Task {
-  id: string; name: string; milestone_id?: string; weight: number; status: string;
-  due_date?: string; assignee_id?: { name: string } | null;
+  id: string; name: string; description?: string; milestone_id?: string | null; weight: number;
+  status: TaskStatus; priority?: TaskPriority;
+  start_date?: string | null; due_date?: string | null; completed_at?: string | null;
+  estimate_hours?: number | null; labels?: string[]; checklist?: ChecklistItem[];
+  position?: number;
+  assignee_id?: { _id?: string; id?: string; name: string } | null;
+  comment_count?: number; file_count?: number;
+}
+export interface TaskActivity {
+  id: string; kind: 'comment' | 'change'; body?: string;
+  mentions?: { _id: string; name: string }[];
+  changes?: { field: string; from: string; to: string }[];
+  author_name?: string; createdAt: string; edited_at?: string | null; mine?: boolean;
 }
 export interface Variation {
   id: string; reference: string; description: string; amount: number;

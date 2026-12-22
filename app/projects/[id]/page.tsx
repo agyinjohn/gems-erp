@@ -72,7 +72,7 @@ export default function ProjectDetailPage() {
     return t && TAB_KEYS.includes(t) ? t : 'overview';
   });
   const autoWrite = search.get('write') === '1';
-  const [viewer, setViewer] = useState<{ is_staff: boolean; is_lead: boolean }>({ is_staff: false, is_lead: false });
+  const [viewer, setViewer] = useState<{ is_staff: boolean; is_lead: boolean; employee_id?: string | null }>({ is_staff: false, is_lead: false });
   const [reportStatus, setReportStatus] = useState<ReportStatus | null>(null);
   const [typeProfiles, setTypeProfiles] = useState<ProjectTypeProfile[]>([FALLBACK]);
   const [confirm, setConfirm] = useState<{ title: string; message: string; danger?: boolean; run: () => void } | null>(null);
@@ -133,6 +133,21 @@ export default function ProjectDetailPage() {
 
 
   useEffect(() => { if (id && id !== 'undefined') load(); }, [load, id]);
+
+  // Just the project and its work, for task changes: the stages and progress
+  // move with them, but billing, the diary and documents don't.
+  const refreshWork = useCallback(async () => {
+    try {
+      const d = (await api.get(`/projects/${id}`)).data.data;
+      setProject(d.project);
+      setMilestones(d.milestones || []);
+      setTasks(d.tasks || []);
+      setFin(d.financials);
+      setViewer(d.viewer || { is_staff: false, is_lead: false });
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not refresh the project');
+    }
+  }, [id]);
   useEffect(() => { loadProjectTypes().then(setTypeProfiles); }, []);
 
   // Capabilities arrive after the first paint, so the open tab can turn out not
@@ -210,7 +225,9 @@ export default function ProjectDetailPage() {
     },
   });
 
-  if (loading || !loaded) {
+  // Only the first load shows the placeholder. A refresh keeps the page up, so
+  // an open task or a board mid-drag isn't torn down under the person using it.
+  if (!loaded) {
     return (
       <AppLayout title="Project" subtitle="Loading…">
         <div className="space-y-4">
@@ -457,7 +474,7 @@ export default function ProjectDetailPage() {
           <OverviewTab project={project} milestones={milestones} tasks={tasks} reportStatus={reportStatus}
             isLead={viewer.is_lead} stageWord={term.stage} stagesWord={term.stages} onGo={setTab} />
         )}
-        {openTab === 'progress'  && <ProgressTab  {...tabProps} canManage={canManage || viewer.is_lead} canBill={canManage} milestones={milestones} tasks={tasks} />}
+        {openTab === 'progress'  && <ProgressTab  {...tabProps} canManage={canManage || viewer.is_lead} canBill={canManage} milestones={milestones} tasks={tasks} setTasks={setTasks} refreshWork={refreshWork} myEmployeeId={viewer.employee_id || null} />}
         {openTab === 'programme' && <ProgrammeTab {...tabProps} schedule={schedule} baselines={baselines} />}
         {openTab === 'claims'    && <ClaimsTab    {...tabProps} eot={eot} />}
         {openTab === 'money'     && <MoneyTab     {...tabProps} fin={fin} variations={variations} />}
