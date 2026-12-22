@@ -16,8 +16,8 @@ export interface StageSignoff {
 }
 export interface TrackedStage { id?: string; name: string; signoff?: StageSignoff | null }
 
-const card = 'bg-white rounded-3xl shadow-sm ring-1 ring-slate-200/70';
-const heading = 'font-bold text-slate-900';
+const card = 'bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
+const heading = 'text-[15px] font-semibold text-slate-900';
 const date = (d?: string | null) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const errText = (e: unknown, f: string) => (e as { response?: { data?: { message?: string } } }).response?.data?.message || f;
 
