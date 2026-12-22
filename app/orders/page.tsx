@@ -413,6 +413,11 @@ export default function OrdersPage() {
               <div><span className="text-gray-500">Date:</span> {new Date(selected.created_at || selected.createdAt).toLocaleString()}</div>
               {selected.delivery_address && <div className="sm:col-span-2"><span className="text-gray-500">Address:</span> {selected.delivery_address}</div>}
             </div>
+            {selected.sold_offline && (
+              <div className={`rounded-lg px-3 py-2 text-sm ${selected.offline_note ? 'bg-amber-50 text-amber-900' : 'bg-gray-50 text-gray-700'}`}>
+                Made at the till with no connection, and sent when it came back.{selected.offline_note ? ` To check: ${selected.offline_note}` : ''}
+              </div>
+            )}
             <div className="border-t pt-4">
               <h4 className="font-medium text-gray-800 mb-3">Items</h4>
               <table className="w-full text-sm">
