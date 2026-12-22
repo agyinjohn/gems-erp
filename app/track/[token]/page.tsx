@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { publicApi } from '@/lib/api';
+import { SignoffsWaiting, ClientRequests, signoffNote, type StageSignoff } from '@/components/track/ClientWork';
 import {
   Check, Circle, Clock, AlertTriangle, FileText, Download,
   Building2, Phone, Mail, RefreshCw, CreditCard, Upload, Send,
@@ -33,7 +34,9 @@ interface Tracked {
   site_address?: string;
   start_date?: string | null;
   planned_end_date?: string | null;
-  stages?: { name: string; status: string; progress_pct: number; due?: string | null; done_on?: string | null }[];
+  stages?: { id?: string; name: string; status: string; progress_pct: number; due?: string | null; done_on?: string | null; signoff?: StageSignoff | null }[];
+  signoffs_waiting?: number;
+  can_request?: boolean;
   billing?: {
     invoiced: number; paid: number; outstanding: number;
     invoices: { number: string; issued: string; due: string; total: number; paid: number; status: string; is_retention_release: boolean }[];
@@ -442,6 +445,11 @@ export default function TrackPage() {
           </div>
         )}
 
+        {/* Kept mounted once there are stages, so its thank-you outlives the request it answered. */}
+        {isProject && !!data.stages?.length && (
+          <SignoffsWaiting token={token} stages={data.stages || []} stageWord={data.stage_word || 'Stages'} onChanged={load} />
+        )}
+
         {/* The work itself */}
         {isProject && !!data.stages?.length && (
           <section className={`${card} p-6`}>
@@ -453,11 +461,12 @@ export default function TrackPage() {
                   title={s.name}
                   state={s.status === 'completed' ? 'done' : s.status === 'in_progress' ? 'now' : 'todo'}
                   last={i === data.stages!.length - 1}
-                  note={
+                  note={[
                     s.status === 'completed' && s.done_on ? `Completed ${date(s.done_on)}`
                     : s.status === 'in_progress' ? `${Math.round(s.progress_pct)}% done`
-                    : s.due ? `Due ${date(s.due)}` : undefined
-                  }
+                    : s.due ? `Due ${date(s.due)}` : '',
+                    signoffNote(s.signoff),
+                  ].filter(Boolean).join(' · ') || undefined}
                 />
               ))}
             </ol>
@@ -597,6 +606,8 @@ export default function TrackPage() {
         )}
 
         {/* The conversation */}
+        {isProject && <ClientRequests token={token} canRequest={data.can_request !== false} />}
+
         {isProject && data.can_message && (
           <section className={`${card} p-6`}>
             <h2 className={`${heading} flex items-center gap-2`}>

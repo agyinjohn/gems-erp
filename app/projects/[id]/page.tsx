@@ -34,9 +34,10 @@ import ProjectNotesTab from '@/components/projects/tabs/ProjectNotesTab';
 import ReportsTab from '@/components/projects/tabs/ReportsTab';
 import OverviewTab from '@/components/projects/tabs/OverviewTab';
 import RisksTab from '@/components/projects/tabs/RisksTab';
+import RequestsTab from '@/components/projects/tabs/RequestsTab';
 import { HEALTH, dueText, type ReportStatus } from '@/components/projects/reporting';
 
-type TabKey = 'overview' | 'progress' | 'programme' | 'claims' | 'money' | 'cashflow' | 'billing' | 'site' | 'notes' | 'reports' | 'risks';
+type TabKey = 'overview' | 'progress' | 'programme' | 'claims' | 'money' | 'cashflow' | 'billing' | 'site' | 'notes' | 'reports' | 'risks' | 'requests';
 
 /**
  * The project detail page.
@@ -70,7 +71,7 @@ export default function ProjectDetailPage() {
   const [loaded, setLoaded] = useState(false);
   const search = useSearchParams();
   // Links such as /projects/x?tab=reports&write=1 land on the right tab (and form).
-  const TAB_KEYS: TabKey[] = ['overview', 'progress', 'reports', 'risks', 'money', 'billing', 'site', 'notes', 'programme', 'claims', 'cashflow'];
+  const TAB_KEYS: TabKey[] = ['overview', 'progress', 'reports', 'risks', 'requests', 'money', 'billing', 'site', 'notes', 'programme', 'claims', 'cashflow'];
   const [tab, setTab] = useState<TabKey>(() => {
     const t = search.get('tab') as TabKey | null;
     return t && TAB_KEYS.includes(t) ? t : 'overview';
@@ -80,6 +81,13 @@ export default function ProjectDetailPage() {
   const [reportStatus, setReportStatus] = useState<ReportStatus | null>(null);
   const [typeProfiles, setTypeProfiles] = useState<ProjectTypeProfile[]>([FALLBACK]);
   const [savingTpl, setSavingTpl] = useState(false);
+  // How many client requests are waiting, for the tab's label.
+  const [newRequests, setNewRequests] = useState(0);
+  useEffect(() => {
+    let live = true;
+    api.get(`/projects/${id}/client-requests`).then(r => { if (live) setNewRequests(r.data.counts?.new || 0); }).catch(() => {});
+    return () => { live = false; };
+  }, [id, tab]);
   const [tplName, setTplName] = useState('');
   const [tplBusy, setTplBusy] = useState(false);
   const saveTemplate = async () => {
@@ -476,6 +484,7 @@ export default function ProjectDetailPage() {
             { key: 'progress',  label: `${term.stages} & tasks`, show: true },
             { key: 'reports',   label: reportStatus?.overdue ? 'Reports •' : 'Reports', show: true },
             { key: 'risks',     label: 'Risks',      show: true },
+            { key: 'requests',  label: newRequests ? `Client requests (${newRequests})` : 'Client requests', show: true },
             { key: 'money',     label: 'Budget',     show: canManage },
             { key: 'billing',   label: 'Billing',    show: canManage },
             { key: 'site',      label: term.site_tab, show: true },
@@ -509,6 +518,7 @@ export default function ProjectDetailPage() {
         {openTab === 'billing'   && <BillingTab   {...tabProps} billing={billing} />}
         {openTab === 'site'      && <SiteTab      {...tabProps} diary={diary} docs={docs} />}
         {openTab === 'reports'   && <ReportsTab projectId={id} project={project} canManage={canManage} autoWrite={autoWrite} />}
+        {openTab === 'requests'  && <RequestsTab projectId={id} project={project} milestones={milestones} canDecide={canManage || viewer.is_lead} onTaskMade={refreshWork} onNewCount={setNewRequests} />}
         {openTab === 'risks'     && <RisksTab projectId={id} project={project} canDelete={canManage || viewer.is_lead} />}
         {openTab === 'notes'     && <ProjectNotesTab projectId={id} canManage={canManage} />}
 

@@ -9,6 +9,7 @@ export interface Milestone {
   id: string; name: string; description?: string; weight: number; sequence: number;
   planned_start?: string; planned_end?: string; actual_end?: string;
   status: string; progress_pct: number; billable_amount: number;
+  signoff?: import('@/components/projects/SignoffControl').Signoff | null;
 }
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'blocked';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';

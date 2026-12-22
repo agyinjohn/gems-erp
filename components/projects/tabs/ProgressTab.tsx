@@ -8,6 +8,7 @@ import { MILESTONE_STATUS, STATUS_TONE, label } from '@/components/projects/shar
 import type { Milestone, Task, DependencyIssue } from '@/components/projects/types';
 import TaskWork from '@/components/projects/tasks/TaskWork';
 import { projectPeople } from '@/components/projects/tasks/meta';
+import SignoffControl from '@/components/projects/SignoffControl';
 
 /**
  * The work breakdown — the stages of the job and the tasks under them.
@@ -100,6 +101,7 @@ export default function ProgressTab({
                           <span className="text-xs text-gray-400">due {new Date(m.planned_end).toLocaleDateString()}</span>
                         )}
                       </div>
+                      <SignoffControl projectId={projectId} milestone={m} canAsk={canManage} onChanged={refreshWork} />
                     </div>
                     {canManage && (
                       <div className="flex items-center gap-2 flex-shrink-0">
