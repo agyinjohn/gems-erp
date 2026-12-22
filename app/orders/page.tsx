@@ -413,6 +413,11 @@ export default function OrdersPage() {
               <div><span className="text-gray-500">Date:</span> {new Date(selected.created_at || selected.createdAt).toLocaleString()}</div>
               {selected.delivery_address && <div className="sm:col-span-2"><span className="text-gray-500">Address:</span> {selected.delivery_address}</div>}
             </div>
+            {selected.sold_offline && (
+              <div className={`rounded-lg px-3 py-2 text-sm ${selected.offline_note ? 'bg-amber-50 text-amber-900' : 'bg-gray-50 text-gray-700'}`}>
+                Made at the till with no connection, and sent when it came back.{selected.offline_note ? ` To check: ${selected.offline_note}` : ''}
+              </div>
+            )}
             <div className="border-t pt-4">
               <h4 className="font-medium text-gray-800 mb-3">Items</h4>
               <table className="w-full text-sm">
@@ -422,6 +427,12 @@ export default function OrdersPage() {
                     <td className="px-3 py-2">
                       <span>{item.product_name}</span>
                       {item.item_type === 'service' && <span className="ml-1.5 text-xs bg-[#0D3B6E]/8 text-[#0D3B6E] px-1.5 py-0.5 rounded-full">Service</span>}
+                      {(item.serials?.length > 0 || (selected.payment_status === 'paid' && products.find((p: { id?: string; track_serials?: boolean }) => String(p.id) === String(item.product_id))?.track_serials)) && (
+                        <LineSerials orderId={selected.id || selected._id} productId={String(item.product_id)}
+                          open={selected.payment_status === 'paid' ? item.quantity - (item.refunded_qty || 0) - (item.serials?.length || 0) : 0}
+                          serials={item.serials || []}
+                          onSaved={(serials) => setSelected({ ...selected, items: selected.items.map((x: { _id?: string; product_id: string }) => (x._id || x.product_id) === (item._id || item.product_id) ? { ...x, serials } : x) })} />
+                      )}
                     </td>
                     <td className="px-3 py-2 text-right">{item.quantity}</td>
                     <td className="px-3 py-2 text-right">GH₵ {parseFloat(item.unit_price).toFixed(2)}</td>
@@ -491,5 +502,33 @@ export default function OrdersPage() {
         business={invoiceData?.business}
       />
     </AppLayout>
+  );
+}
+
+/** The serial numbers on an order line, and a box to record the rest. */
+function LineSerials({ orderId, productId, open, serials, onSaved }: { orderId: string; productId: string; open: number; serials: string[]; onSaved: (s: string[]) => void }) {
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const r = await api.post(`/orders/${orderId}/serials`, { product_id: productId, serials: value });
+      onSaved(r.data.data.serials); setValue(''); toast.success('Serial recorded');
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { message?: string } } };
+      toast.error(err.response?.data?.message || 'Could not record the serial');
+    } finally { setSaving(false); }
+  };
+  return (
+    <div className="mt-1 space-y-1">
+      {serials.length > 0 && <div className="text-xs text-gray-500 font-mono break-all">{serials.join(', ')}</div>}
+      {open > 0 && (
+        <div className="flex gap-1.5">
+          <input className="form-input text-xs py-1 font-mono flex-1 min-w-0" placeholder={`Serial no.${open > 1 ? ` (${open} to go)` : ''}`} value={value}
+            onChange={e => setValue(e.target.value)} aria-label="Serial number" />
+          <button className="btn-secondary text-xs px-2 py-1" disabled={!value.trim() || saving} onClick={save}>Add</button>
+        </div>
+      )}
+    </div>
   );
 }

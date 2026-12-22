@@ -67,6 +67,10 @@ export default function AppLayout({ children, title, subtitle, allowedRoles }: P
    * Runs once, does nothing when nothing is controlling, and reloads only if it
    * actually removed something — the page in front of you was served by the
    * worker being removed.
+   *
+   * Only that old site-wide worker goes. The till's own worker (/pos-sw.js,
+   * scoped to /pos) is meant to be there: it is what lets the till open with
+   * no connection, and its saved files are kept with it.
    */
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -77,14 +81,14 @@ export default function AppLayout({ children, title, subtitle, allowedRoles }: P
     navigator.serviceWorker.getRegistrations()
       .then((regs) => Promise.all(
         regs
-          .filter((r) => !new URL(r.scope).pathname.startsWith('/store/'))
+          .filter((r) => new URL(r.scope).pathname === '/')
           .map((r) => r.unregister()),
       ))
       .then((results) => {
         if (cancelled || !results.some(Boolean)) return;
         sessionStorage.setItem('sw_cleaned', '1');
         return caches?.keys()
-          .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+          .then((keys) => Promise.all(keys.filter((k) => !k.startsWith('gems-till-')).map((k) => caches.delete(k))))
           .catch(() => {})
           .then(() => { if (!cancelled) window.location.reload(); });
       })

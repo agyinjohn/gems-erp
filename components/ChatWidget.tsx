@@ -7,13 +7,17 @@ import { useAuth } from '@/lib/auth';
 
 interface Message {
   id: string;
+  conversation_id?: string;
   sender_id: { name: string; role: string };
   sender_role: 'tenant' | 'admin';
   message: string;
   createdAt: string;
 }
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:5000';
+const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/?$/, '') || 'http://localhost:5000';
+
+/** Adds a message once, however many times it arrives (our own send and its live echo). */
+const addOnce = (list: Message[], msg: Message) => (list.some(m => m.id === msg.id) ? list : [...list, msg]);
 
 export default function ChatWidget() {
   const { user } = useAuth();
@@ -24,6 +28,8 @@ export default function ChatWidget() {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [sendError, setSendError] = useState('');
+  const [offline, setOffline] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   
@@ -88,6 +94,7 @@ export default function ChatWidget() {
   const initChat = async () => {
     if (convId) return;
     setLoading(true);
+    setSendError('');
     try {
       const res = await api.get('/chat/conversation');
       const id = res.data.data.id;
@@ -95,14 +102,29 @@ export default function ChatWidget() {
       const msgs = await api.get(`/chat/messages/${id}`);
       setMessages(msgs.data.data);
       if (!socketRef.current) {
-        const socket = io(SOCKET_URL, { transports: ['websocket'], auth: { token: localStorage.getItem('gems_token') || '' } });
-        socket.emit('join_conversation', id);
+        // Websocket first, plain HTTP if a network blocks it.
+        const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'], auth: { token: localStorage.getItem('gems_token') || '' } });
+        // The server forgets which conversation we were in whenever the
+        // connection drops (a restart, a server waking up, a phone changing
+        // networks), so join on every connect and pick up anything missed.
+        socket.on('connect', async () => {
+          setOffline(false);
+          socket.emit('join_conversation', id);
+          try {
+            const r = await api.get(`/chat/messages/${id}`);
+            setMessages(prev => (r.data.data as Message[]).reduce(addOnce, prev));
+          } catch { /* the next connect tries again */ }
+        });
+        socket.on('disconnect', () => setOffline(true));
         socket.on('new_message', (msg: Message) => {
-          setMessages(prev => [...prev, msg]);
+          if (msg.conversation_id && String(msg.conversation_id) !== String(id)) return;
+          setMessages(prev => addOnce(prev, msg));
           if (msg.sender_role === 'admin') setUnread(n => n + 1);
         });
         socketRef.current = socket;
       }
+    } catch {
+      setSendError('Support chat could not be opened. Close it and try again in a moment.');
     } finally {
       setLoading(false);
     }
@@ -120,13 +142,23 @@ export default function ChatWidget() {
     socketRef.current?.disconnect();
     socketRef.current = null;
     setConvId(null);
+    setOffline(false);
+    setSendError('');
   };
 
   const send = async () => {
     if (!text.trim() || !convId) return;
     const body = text.trim();
     setText('');
-    await api.post('/chat/messages', { conversation_id: convId, message: body });
+    setSendError('');
+    try {
+      // Show it from the reply, not only when the live echo comes back.
+      const r = await api.post('/chat/messages', { conversation_id: convId, message: body });
+      setMessages(prev => addOnce(prev, r.data.data));
+    } catch (e: unknown) {
+      setText(body);
+      setSendError((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Message not sent. Check your connection and try again.');
+    }
   };
 
   useEffect(() => {
@@ -336,6 +368,11 @@ export default function ChatWidget() {
             <div ref={bottomRef} />
           </div>
 
+          {(sendError || offline) && (
+            <p role="status" className={`px-3 py-1.5 text-xs border-t ${sendError ? 'bg-red-50 text-red-600 border-red-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
+              {sendError || 'Reconnecting… messages you send still go through.'}
+            </p>
+          )}
           <div className="bg-white border-t border-gray-100 px-3 py-2 flex items-center gap-2">
             <input
               className="flex-1 text-sm border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-blue-400"

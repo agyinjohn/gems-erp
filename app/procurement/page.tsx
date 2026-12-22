@@ -3,12 +3,15 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import AppLayout from '@/components/layout/AppLayout';
 import { Modal, Badge, EmptyState, Spinner, toast, ConfirmDialog } from '@/components/ui';
-import { Plus, Search, Eye, CheckCircle, Truck, ClipboardList, Building2, Edit2, Trash2, Send, CreditCard, Download, Printer, XCircle } from 'lucide-react';
+import { Plus, Search, Eye, CheckCircle, Truck, ClipboardList, Building2, Edit2, Trash2, Send, CreditCard, Download, Printer, XCircle, Lightbulb } from 'lucide-react';
+import SuggestedOrders from '@/components/procurement/SuggestedOrders';
 import api, { apiCache } from '@/lib/api';
 import ResponsiveTable from '@/components/ui/ResponsiveTable';
 import PoPrintView from '@/components/procurement/PoPrintView';
 import PoConfirmModal, { PoConfirmAction } from '@/components/procurement/PoConfirmModal';
 import { printReport } from '@/lib/reportUtils';
+
+const serialList = (text: string) => String(text || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
 
 export default function ProcurementPage() {
   const { user, tenant } = useAuth();
@@ -23,7 +26,7 @@ export default function ProcurementPage() {
   const [products, setProducts] = useState<any[]>(() => apiCache.get('/products?is_active=true') || []);
   const [branches, setBranches] = useState<any[]>(() => apiCache.get('/branches') || []);
   const [loading, setLoading] = useState(() => !apiCache.get('/purchase-orders'));
-  const [tab, setTab] = useState<'pos'|'suppliers'>('pos');
+  const [tab, setTab] = useState<'pos'|'suppliers'|'suggested'>('pos');
   const [modal, setModal] = useState<'add_po'|'view_po'|'add_supplier'|'receive'|'cancel_po'|null>(null);
   const [selected, setSelected] = useState<any>(null);
   const [editingPoId, setEditingPoId] = useState<string | null>(null);
@@ -202,13 +205,20 @@ export default function ProcurementPage() {
     const r = await api.get(`/purchase-orders/${poId(po)}`).catch(() => ({ data: { data: po } }));
     const full = r.data.data;
     setSelected(full);
-    setReceiveItems((full.items || []).map((i: any) => ({
-      ...i,
-      id: i._id || i.id,
-      receive_qty: Math.max(0, (i.quantity_ordered || 0) - (i.quantity_received || 0)),
-      batch_number: '',
-      expiry_date: '',
-    })));
+    setReceiveItems((full.items || []).map((i: any) => {
+      const pid = String(i.product_id?._id || i.product_id?.id || i.product_id || '');
+      const p = products.find((x: { id?: string; _id?: string }) => String(x.id || x._id) === pid);
+      return {
+        ...i,
+        id: i._id || i.id,
+        receive_qty: Math.max(0, (i.quantity_ordered || 0) - (i.quantity_received || 0)),
+        batch_number: '',
+        expiry_date: '',
+        serials: '',
+        track_batches: !!p?.track_batches,
+        track_serials: !!p?.track_serials,
+      };
+    }));
     setModal('receive');
   };
 
@@ -218,6 +228,10 @@ export default function ProcurementPage() {
       toast.error('Enter at least one quantity to receive');
       return;
     }
+    const undated = receiving.find(i => i.track_batches && !i.expiry_date);
+    if (undated) { toast.error(`Enter the expiry date for ${undated.product_name}`); return; }
+    const unnamed = receiving.find(i => i.track_serials && serialList(i.serials).length !== i.receive_qty);
+    if (unnamed) { toast.error(`Enter ${unnamed.receive_qty} serial number${unnamed.receive_qty === 1 ? '' : 's'} for ${unnamed.product_name}`); return; }
     const totalUnits = receiving.reduce((s, i) => s + (i.receive_qty || 0), 0);
     openPoConfirm('receive', selected, [
       { label: 'Lines', value: `${receiving.length} item(s)` },
@@ -235,6 +249,7 @@ export default function ProcurementPage() {
         receive_qty: i.receive_qty,
         batch_number: i.batch_number || '',
         expiry_date: i.expiry_date || null,
+        ...(i.track_serials && { serials: serialList(i.serials) }),
       }));
     await api.post(`/purchase-orders/${poId(selected)}/receive`, { items });
     toast.success('Goods received');
@@ -393,6 +408,7 @@ export default function ProcurementPage() {
       <div className="flex flex-col sm:flex-row gap-2 mb-5">
         {([
           { t: 'pos', l: 'Purchase Orders', icon: <ClipboardList className="w-4 h-4" /> },
+          { t: 'suggested', l: 'Suggested orders', icon: <Lightbulb className="w-4 h-4" /> },
           ...(!isWarehouseOnly ? [{ t: 'suppliers', l: 'Suppliers', icon: <Building2 className="w-4 h-4" /> }] : []),
         ]).map(({ t, l, icon }) => (
           <button key={t} onClick={() => setTab(t as any)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 w-full sm:w-auto ${tab===t ? 'bg-[#0D3B6E] text-white' : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'}`}>{icon}{l}</button>
@@ -402,6 +418,10 @@ export default function ProcurementPage() {
           {tab === 'suppliers' && canManagePO && <button className="btn-primary w-full sm:w-auto" onClick={() => { setSelectedSupplier(null); setSupForm({ name:'',email:'',phone:'',address:'',payment_terms:'Net 30',notes:'' }); setError(''); setModal('add_supplier'); }}><Plus className="w-4 h-4" />Add Supplier</button>}
         </div>
       </div>
+
+      {tab === 'suggested' && (
+        <SuggestedOrders branchId={branchFilter} canOrder={canManagePO} onCreated={() => { setTab('pos'); load(); }} />
+      )}
 
       {tab === 'pos' && (
         <>
@@ -636,10 +656,17 @@ export default function ProcurementPage() {
                       value={item.batch_number} onChange={e => { const r=[...receiveItems]; r[i]={...r[i],batch_number:e.target.value}; setReceiveItems(r); }} />
                   </div>
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">Expiry Date</label>
+                    <label className="text-xs text-gray-500 mb-1 block">Expiry Date{item.track_batches && <span className="text-red-500"> *</span>}</label>
                     <input type="date" className="form-input text-xs py-1.5"
                       value={item.expiry_date} onChange={e => { const r=[...receiveItems]; r[i]={...r[i],expiry_date:e.target.value}; setReceiveItems(r); }} />
                   </div>
+                  {item.track_serials && (
+                    <div className="col-span-2">
+                      <label className="text-xs text-gray-500 mb-1 block">Serial numbers, one per line ({serialList(item.serials).length} of {item.receive_qty})</label>
+                      <textarea rows={3} className="form-input text-xs py-1.5 font-mono"
+                        value={item.serials} onChange={e => { const r=[...receiveItems]; r[i]={...r[i],serials:e.target.value}; setReceiveItems(r); }} />
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
 import { Modal, Badge, EmptyState, Spinner, toast } from '@/components/ui';
-import { Plus, Umbrella, Banknote, User, CheckCircle, Clock, Mail, Phone, Building2, Hash, Calendar, TrendingUp, CalendarDays, Eye, Star, Printer } from 'lucide-react';
+import { Plus, Umbrella, Banknote, User, CheckCircle, Clock, Mail, Phone, Building2, Hash, Calendar, TrendingUp, CalendarDays, CalendarRange, Eye, Star, Printer } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { buildPayslipDisplayRows } from '@/components/hr/PayrollLineEditor';
@@ -10,6 +10,8 @@ import Payslip from '@/components/hr/Payslip';
 import StarRating from '@/components/hr/StarRating';
 import AppraisalForm from '@/components/hr/AppraisalForm';
 import HrConfirmModal from '@/components/hr/HrConfirmModal';
+import MyPettyCash from '@/components/ess/MyPettyCash';
+import MyWork from '@/components/ess/MyWork';
 
 const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const days = (start: string, end: string) => Math.ceil((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1;
@@ -19,7 +21,7 @@ const ALL_ROLES = ['business_owner','branch_manager','sales_staff','warehouse_st
 export default function ESSPage() {
   const { user, tenant } = useAuth();
 
-  const [tab, setTab] = useState<'overview'|'leave'|'payslips'|'attendance'|'appraisals'>('overview');
+  const [tab, setTab] = useState<'overview'|'work'|'leave'|'payslips'|'attendance'|'appraisals'>('overview');
   const [me, setMe]               = useState<any>(null);
   const [leave, setLeave]         = useState<any[]>([]);
   const [payslips, setPayslips]   = useState<any[]>([]);
@@ -222,6 +224,7 @@ export default function ESSPage() {
 
   return (
     <AppLayout title="My Portal" subtitle="Your personal workspace" allowedRoles={ALL_ROLES}>
+      <MyPettyCash />
 
       {/* Tab bar */}
       <div className="mb-6">
@@ -229,6 +232,7 @@ export default function ESSPage() {
           <div className="flex min-w-max border-b border-gray-100">
             {([
               { t:'overview',   l:'Overview',   icon:<User className="w-3.5 h-3.5"/> },
+              { t:'work',       l:'Shifts & tasks', icon:<CalendarRange className="w-3.5 h-3.5"/> },
               { t:'leave',      l:'My Leave',   icon:<Umbrella className="w-3.5 h-3.5"/> },
               { t:'payslips',   l:'Payslips',   icon:<Banknote className="w-3.5 h-3.5"/> },
               { t:'attendance', l:'Attendance', icon:<CalendarDays className="w-3.5 h-3.5"/> },
@@ -414,6 +418,8 @@ export default function ESSPage() {
           )}
 
           {/* ── LEAVE ── */}
+          {tab === 'work' && <MyWork />}
+
           {tab === 'leave' && (
             <div className="card p-0 overflow-hidden">
               {leave.length === 0 ? <EmptyState message="No leave requests yet" icon={<Umbrella className="w-8 h-8 text-gray-300"/>} /> : (

@@ -8,15 +8,19 @@ import PosItemCard from '@/components/pos/PosItemCard';
 import { toast } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import {
+  newSaleId, isNetworkError, saveCatalogue, loadCatalogue, takeFromCatalogue, saveTaxRate, loadTaxRate,
+  saveShift as keepShift, loadShift as savedShift, loadQueue, queueSale, dropFromQueue, markProblem, type QueuedSale,
+} from '@/lib/offlineTill';
+import {
   Plus, Minus, Trash2, ShoppingCart, Package,
   Banknote, CreditCard, Smartphone, X, PrinterIcon, CheckCircle2, Barcode, RotateCcw,
-  Clock, FileText, Loader2, Nfc, Monitor, Maximize2, Minimize2, AlertTriangle, Wrench,
+  Clock, FileText, Loader2, Nfc, Monitor, Maximize2, Minimize2, AlertTriangle, Wrench, WifiOff, CloudUpload,
 } from 'lucide-react';
 
-interface Product { id: string; name: string; sku: string; barcode: string | null; price: number; stock_qty: number; category_name: string; images: string[]; item_type?: string; unit_type?: string; duration?: number; pricing_mode?: string; min_price?: number; max_price?: number; }
+interface Product { id: string; name: string; sku: string; barcode: string | null; price: number; stock_qty: number; category_name: string; images: string[]; item_type?: string; unit_type?: string; duration?: number; pricing_mode?: string; min_price?: number; max_price?: number; track_serials?: boolean; }
 // unit_price is set only for open-price items, which are quoted when they are
 // rung up. Everything else is priced from the catalog, server-side.
-interface CartItem { product: Product; quantity: number; unit_price?: number; }
+interface CartItem { product: Product; quantity: number; unit_price?: number; serials?: string[]; }
 interface Receipt { order_number: string; items: CartItem[]; subtotal: number; tax_amount: number; total: number; payment_method: string; payment_ref?: string; amount_tendered: number; change: number; customer_name: string; customer_phone: string; createdAt: string; }
 
 const PAYMENT_METHODS = [
@@ -46,8 +50,46 @@ function PosModal({ children, onClose }: { children: React.ReactNode; onClose?: 
   );
 }
 
+/** A saved catalogue, filtered the way the server would filter it, for a till with no connection. */
+function searchSaved(all: Product[], search: string, category: string) {
+  const q = search.toLowerCase();
+  return all.filter(p => (!category || p.category_name === category)
+    && (!q || p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q) || (p.barcode || '').toLowerCase() === q));
+}
+
 export default function PosTerminal({ standalone = false }: { standalone?: boolean }) {
   const { tenant, user } = useAuth();
+  const tid = tenant?.id;
+  const uid = user?.id;
+  // Offline when the browser says so, or when a request failed to reach the server.
+  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
+  const [unreachable, setUnreachable] = useState(false);
+  const offline = !online || unreachable;
+  const [queue, setQueue] = useState<QueuedSale[]>([]);
+  const [queueFor, setQueueFor] = useState('');
+  if (tid && uid && queueFor !== `${tid}:${uid}`) {
+    setQueueFor(`${tid}:${uid}`);
+    setQueue(loadQueue(tid, uid));
+  }
+  const [syncing, setSyncing] = useState(false);
+  const syncingRef = useRef(false);
+  useEffect(() => {
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    // Keep the till's page on this device, so it opens even with no connection.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/pos-sw.js', { scope: '/pos' })
+        .then(() => navigator.serviceWorker.ready)
+        .then((reg) => {
+          const files = performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('/_next/static/'));
+          reg.active?.postMessage({ type: 'keep', urls: [window.location.pathname, ...files] });
+        })
+        .catch(() => {});
+    }
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
+  }, []);
   const [products, setProducts]       = useState<Product[]>([]);
   const [categories, setCategories]   = useState<string[]>([]);
   const [productCategories, setProductCategories] = useState<string[]>([]);
@@ -127,8 +169,14 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
     try {
       const r = await api.get('/pos/shifts/current');
       setCurrentShift(r.data.data);
-    } catch { setCurrentShift(null); }
-  }, []);
+      if (tid && uid) keepShift(tid, uid, r.data.data);
+      setUnreachable(false);
+    } catch (e) {
+      // No connection: carry on with the shift this till last knew was open.
+      if (isNetworkError(e)) { setUnreachable(true); setCurrentShift(savedShift(tid, uid)); }
+      else setCurrentShift(null);
+    }
+  }, [tid, uid]);
 
   const loadProducts = useCallback(async (silent = false) => {
     const cacheKey = `/pos/products?search=${search}&cat=${filterCat}`;
@@ -142,28 +190,38 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
       const data: Product[] = r.data.data;
       apiCache.set(cacheKey, data);
       setProducts(data);
+      if (!search && !filterCat && tid && uid) saveCatalogue(tid, uid, data);
     } catch (e: any) {
-      setFetchError(e.response?.data?.message || 'Failed to load products. Check your connection.');
+      const saved = isNetworkError(e) ? loadCatalogue<Product>(tid, uid) : null;
+      if (saved) {
+        setUnreachable(true);
+        setProducts(searchSaved(saved.products, search, filterCat));
+      } else {
+        setFetchError(e.response?.data?.message || 'Failed to load products. Check your connection.');
+      }
     } finally { setLoading(false); }
-  }, [search, filterCat]);
+  }, [search, filterCat, tid, uid]);
 
   // Load categories once on mount
   useEffect(() => {
-    api.get('/pos/products').then(r => {
-      const all = r.data.data as Product[];
+    const sortCategories = (all: Product[]) => {
       const prodCats = [...new Set(all.filter(p => (p.item_type || 'product') !== 'service').map(p => p.category_name).filter(Boolean))].sort() as string[];
       const svcCats  = [...new Set(all.filter(p => p.item_type === 'service').map(p => p.category_name).filter(Boolean))].sort() as string[];
       const allCats  = [...new Set(all.map(p => p.category_name).filter(Boolean))].sort() as string[];
       setCategories(allCats);
       setProductCategories(prodCats);
       setServiceCategories(svcCats);
-    }).catch(() => {});
+    };
+    api.get('/pos/products').then(r => sortCategories(r.data.data as Product[]))
+      .catch(() => { const saved = loadCatalogue<Product>(tid, uid); if (saved) sortCategories(saved.products); });
     setTimeout(() => barcodeRef.current?.focus(), 300);
     loadShift();
     api.get('/storefront/settings').then(r => {
-      setTaxRate(Number(r.data.data?.tax_rate || 0));
-    }).catch(() => {});
-  }, [loadShift]);
+      const rate = Number(r.data.data?.tax_rate || 0);
+      setTaxRate(rate);
+      if (tid) saveTaxRate(tid, rate);
+    }).catch(() => { if (tid) setTaxRate(loadTaxRate(tid)); });
+  }, [loadShift, tid, uid]);
 
   useEffect(() => {
     api.get('/pos/paystack/terminal').then(r => {
@@ -344,9 +402,66 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
     return false;
   }, [currentShift]);
 
+  /** Send the sales made offline, oldest first, stopping as soon as the connection fails again. */
+  const syncQueue = useCallback(async () => {
+    if (syncingRef.current || !tid || !uid) return;
+    const pending = loadQueue(tid, uid).filter(s => !s.problem);
+    if (!pending.length) return;
+    syncingRef.current = true; setSyncing(true);
+    let sent = 0;
+    const checks: string[] = [];
+    try {
+      for (const s of pending) {
+        try {
+          const r = await api.post('/pos/offline-sales', {
+            client_sale_id: s.client_sale_id, sold_at: s.sold_at, shift_id: s.shift_id, payment_method: 'cash',
+            items: s.items.map(i => ({ product_id: i.product_id, quantity: i.quantity, till_price: i.till_price, ...(i.unit_price !== undefined && { unit_price: i.unit_price }) })),
+            total: s.total, amount_tendered: s.amount_tendered, customer_name: s.customer_name, customer_phone: s.customer_phone,
+          });
+          dropFromQueue(tid, uid, s.client_sale_id);
+          sent++;
+          if (r.data.notes?.length) checks.push(r.data.data?.order_number);
+          setUnreachable(false);
+        } catch (e) {
+          if (isNetworkError(e)) { setUnreachable(true); break; }
+          const msg = (e as { response?: { data?: { message?: string } } }).response?.data?.message;
+          markProblem(tid, uid, s.client_sale_id, msg || 'The server would not take this sale.');
+        }
+      }
+    } finally {
+      syncingRef.current = false;
+      setSyncing(false);
+      setQueue(loadQueue(tid, uid));
+    }
+    if (sent) {
+      toast.success(`Sent ${sent} sale${sent === 1 ? '' : 's'} made offline.${checks.length ? ` A manager has been asked to check ${checks.length === 1 ? 'one' : checks.length}.` : ''}`);
+      apiCache.invalidate('/pos/products');
+      loadProducts(true);
+      loadShift();
+    }
+  }, [tid, uid, loadProducts, loadShift]);
+
+  // Send when the connection comes back, and keep trying while anything waits.
+  useEffect(() => {
+    if (!online) return;
+    const t0 = setTimeout(() => { void syncQueue(); }, 500);
+    const t = setInterval(() => {
+      if (unreachable) void loadShift();
+      void syncQueue();
+    }, 20000);
+    return () => { clearTimeout(t0); clearInterval(t); };
+  }, [online, unreachable, syncQueue, loadShift]);
+
+  const retryProblems = () => {
+    for (const s of loadQueue(tid, uid)) if (s.problem) markProblem(tid, uid, s.client_sale_id, undefined);
+    setQueue(loadQueue(tid, uid));
+    void syncQueue();
+  };
+
   const openPayModal = () => {
     if (!requireShift()) return;
     setError('');
+    if (offline) setPaymentMethod('cash');
     setAmountTendered(cartTotal.toFixed(2));
     setShowPayModal(true);
   };
@@ -462,6 +577,8 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
 
   const closeShift = async () => {
     if (!actualCash) { setShiftMessage('Enter actual cash in drawer.'); return; }
+    const unsent = loadQueue(tid, uid).length;
+    if (unsent) { setShiftMessage(`${unsent} sale${unsent === 1 ? ' was' : 's were'} made offline and ${unsent === 1 ? 'is' : 'are'} not sent yet. Send ${unsent === 1 ? 'it' : 'them'} first, so the cash counts match.`); return; }
     setShiftProcessing(true); setShiftMessage('');
     try {
       const r = await api.post('/pos/shifts/close', { actual_cash: parseFloat(actualCash), notes: closeNotes });
@@ -555,17 +672,30 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
     });
   };
 
+  // What is sent for each line, with the serial of every unit for a product that keeps them.
+  const saleItems = () => cart.map(i => ({
+    product_id: i.product.id, quantity: i.quantity,
+    ...(i.unit_price !== undefined && { unit_price: i.unit_price }),
+    ...(i.product.track_serials && { serials: (i.serials || []).slice(0, i.quantity).map(s => s.trim()).filter(Boolean) }),
+  }));
+
   const completeSale = async () => {
     if (cart.length === 0) return;
     if (!requireShift()) return;
+    const unnamed = cart.find(i => i.product.track_serials && (i.serials || []).slice(0, i.quantity).filter(s => s.trim()).length < i.quantity);
+    if (unnamed) { setError(`Enter the serial number of each ${unnamed.product.name}.`); return; }
     if (paymentMethod === 'cash' && parseFloat(amountTendered) < cartTotal) {
       setError('Amount tendered is less than total.'); return;
+    }
+    if (offline && paymentMethod !== 'cash') { setError('With no connection, only cash can be taken.'); return; }
+    if (offline && cart.some(i => i.product.track_serials)) {
+      setError('Items with serial numbers need a connection, to check the serial is in stock.'); return;
     }
     setProcessing(true); setError('');
     try {
       if (paymentMethod === 'momo') {
         const initRes = await api.post('/pos/paystack/init', {
-          items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity, ...(i.unit_price !== undefined && { unit_price: i.unit_price }) })),
+          items: saleItems(),
           payment_method: paymentMethod,
           customer_name: customerName || 'Walk-in Customer',
           customer_phone: customerPhone,
@@ -577,7 +707,7 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
       if (paymentMethod === 'card' || paymentMethod === 'card_terminal') {
         const saleCustomerName = customerName || 'Walk-in Customer';
         const initRes = await api.post('/pos/paystack/init', {
-          items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity, ...(i.unit_price !== undefined && { unit_price: i.unit_price }) })),
+          items: saleItems(),
           payment_method: paymentMethod,
           customer_name: saleCustomerName,
           customer_phone: customerPhone,
@@ -592,14 +722,60 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
         loadPendingPayments();
         return;
       }
-      const r = await api.post('/pos/sale', {
-        items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity, ...(i.unit_price !== undefined && { unit_price: i.unit_price }) })),
-        payment_method: paymentMethod,
-        amount_tendered: parseFloat(amountTendered) || cartTotal,
-        customer_name: customerName || 'Walk-in Customer',
-        customer_phone: customerPhone,
-      });
-      const data = r.data.data;
+      // The till's own id: if the answer is lost, sending it again cannot sell twice.
+      const clientSaleId = newSaleId();
+      const tendered = parseFloat(amountTendered) || cartTotal;
+      let data: { order_number: string; payment_ref?: string; change?: number } | null = null;
+      if (!offline) {
+        try {
+          const r = await api.post('/pos/sale', {
+            items: saleItems(),
+            payment_method: paymentMethod,
+            amount_tendered: tendered,
+            customer_name: customerName || 'Walk-in Customer',
+            customer_phone: customerPhone,
+            client_sale_id: clientSaleId,
+          });
+          data = r.data.data;
+        } catch (e) {
+          if (!isNetworkError(e)) throw e;
+          setUnreachable(true);
+        }
+      }
+      const madeOffline = !data;
+      if (!data) {
+        const kept = queueSale(tid, uid, {
+          client_sale_id: clientSaleId,
+          sold_at: new Date().toISOString(),
+          shift_id: currentShift?._id || currentShift?.id || null,
+          items: cart.map(i => ({
+            product_id: i.product.id, name: i.product.name, quantity: i.quantity, till_price: lineUnitPrice(i),
+            ...(i.unit_price !== undefined && { unit_price: i.unit_price }),
+          })),
+          total: cartTotal,
+          amount_tendered: tendered,
+          customer_name: customerName || 'Walk-in Customer',
+          customer_phone: customerPhone,
+        });
+        if (!kept) throw new Error('This device has no room left to keep offline sales. Reconnect to send the ones waiting.');
+        const sold = cart.map(i => ({ product_id: i.product.id, quantity: i.quantity }));
+        takeFromCatalogue(tid, uid, sold);
+        setProducts(ps => ps.map(p => {
+          const line = sold.find(l => l.product_id === p.id);
+          return line && tracksStock(p) ? { ...p, stock_qty: Math.max(0, p.stock_qty - line.quantity) } : p;
+        }));
+        setQueue(loadQueue(tid, uid));
+        const shiftNow = currentShift && {
+          ...currentShift,
+          sales_count: (currentShift.sales_count || 0) + 1,
+          sales_total: Number(currentShift.sales_total || 0) + cartTotal,
+          expected_cash: Number(currentShift.expected_cash ?? currentShift.opening_float ?? 0) + cartTotal,
+        };
+        setCurrentShift(shiftNow);
+        keepShift(tid, uid, shiftNow);
+        data = { order_number: `POS-OFF-${clientSaleId}`, change: Math.max(0, tendered - cartTotal) };
+        toast.info('No connection. The sale is kept on this till and will be sent when the connection is back.');
+      }
       setReceipt({
         order_number: data.order_number,
         items: [...cart],
@@ -616,9 +792,11 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
       });
       setShowPayModal(false);
       clearCart();
-      apiCache.invalidate('/pos/products');
-      loadProducts();
-      loadShift();
+      if (!madeOffline) {
+        apiCache.invalidate('/pos/products');
+        loadProducts();
+        loadShift();
+      }
     } catch (e: any) {
       setError(e.response?.data?.message || e.message || 'Sale failed. Please try again.');
     } finally { setProcessing(false); }
@@ -712,6 +890,35 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
           </div>
         </div>
       </div>
+
+      {(offline || queue.length > 0) && (() => {
+        const waiting = queue.filter(s => !s.problem);
+        const stuck = queue.filter(s => s.problem);
+        return (
+          <div role="status" className={`relative z-20 shrink-0 border-b px-3 sm:px-4 py-1.5 text-xs flex flex-wrap items-center gap-x-3 gap-y-1 ${
+            offline ? 'bg-amber-50 border-amber-200 text-amber-900' : stuck.length ? 'bg-red-50 border-red-100 text-red-800' : 'bg-blue-50 border-blue-100 text-blue-900'}`}>
+            {offline ? (
+              <span className="inline-flex items-center gap-1.5 font-semibold"><WifiOff className="w-3.5 h-3.5 shrink-0" />No connection</span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-semibold">{syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <CloudUpload className="w-3.5 h-3.5 shrink-0" />}Back online</span>
+            )}
+            <span className="min-w-0">
+              {offline
+                ? `Cash sales are kept on this till and sent when the connection is back.${waiting.length ? ` ${waiting.length} waiting.` : ''} Card and MoMo need a connection.`
+                : waiting.length ? `${syncing ? 'Sending' : 'Waiting to send'} ${waiting.length} sale${waiting.length === 1 ? '' : 's'} made offline.` : ''}
+            </span>
+            {!offline && waiting.length > 0 && !syncing && (
+              <button type="button" className="font-semibold underline" onClick={() => void syncQueue()}>Send now</button>
+            )}
+            {stuck.length > 0 && (
+              <span className="w-full sm:w-auto text-red-800">
+                {stuck.length} sale{stuck.length === 1 ? '' : 's'} could not be sent: {stuck[0].problem}
+                {!offline && <button type="button" className="ml-2 font-semibold underline" onClick={retryProblems}>Try again</button>}
+              </span>
+            )}
+          </div>
+        );
+      })()}
 
       {pendingPayments.length > 0 && (
         <div className="relative z-20 shrink-0 border-b border-amber-100 bg-amber-50/70 px-3 sm:px-4 py-1">
@@ -1080,6 +1287,10 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
                             <Plus className="w-3 h-3 text-white" />
                           </button>
                         </div>
+                        {i.product.track_serials && (
+                          <SerialFields productId={i.product.id} count={i.quantity} values={i.serials || []}
+                            onChange={serials => setCart(prev => prev.map(x => x.product.id === i.product.id ? { ...x, serials } : x))} />
+                        )}
                       </div>
                       {/* Subtotal + remove */}
                       <div className="flex flex-col items-end gap-2 flex-shrink-0">
@@ -1181,8 +1392,10 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
                       <button
                         key={m.value}
                         type="button"
+                        disabled={offline && m.value !== 'cash'}
+                        title={offline && m.value !== 'cash' ? 'Needs a connection' : undefined}
                         onClick={() => setPaymentMethod(m.value)}
-                        className={`flex flex-col items-center gap-1 sm:gap-2 py-2 sm:py-3 rounded-xl border-2 text-[10px] sm:text-xs font-bold transition-all ${
+                        className={`flex flex-col items-center gap-1 sm:gap-2 py-2 sm:py-3 rounded-xl border-2 text-[10px] sm:text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                           paymentMethod === m.value
                             ? 'border-[#0D3B6E] bg-blue-50 text-[#0D3B6E]'
                             : 'border-gray-200 text-gray-400 hover:border-gray-300 hover:text-gray-600'
@@ -1547,5 +1760,30 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
         </div>
       )}
       </div>
+  );
+}
+
+/** One box per unit for a product sold by serial number, suggesting the units in stock. */
+function SerialFields({ productId, count, values, onChange }: { productId: string; count: number; values: string[]; onChange: (v: string[]) => void }) {
+  const [inStock, setInStock] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    api.get('/serials', { params: { product_id: productId, status: 'in_stock' } })
+      .then(r => { if (live) setInStock((r.data.data || []).map((u: { serial: string }) => u.serial)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [productId]);
+  const listId = `serials-${productId}`;
+  const taken = new Set(values.map(v => v.trim()).filter(Boolean));
+  return (
+    <div className="mt-2 space-y-1">
+      <datalist id={listId}>{inStock.filter(s => !taken.has(s)).map(s => <option key={s} value={s} />)}</datalist>
+      {Array.from({ length: count }, (_, n) => (
+        <input key={n} list={listId} value={values[n] || ''} placeholder={count > 1 ? `Serial no. ${n + 1}` : 'Serial no.'}
+          aria-label={`Serial number ${n + 1}`}
+          onChange={e => { const next = [...values]; next[n] = e.target.value; onChange(next); }}
+          className="w-full rounded-md border border-gray-200 px-2 py-1 text-xs font-mono focus:border-[#0D3B6E] focus:outline-none" />
+      ))}
+    </div>
   );
 }

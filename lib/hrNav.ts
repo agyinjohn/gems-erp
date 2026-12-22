@@ -1,7 +1,12 @@
-import { Users, Clock, Umbrella, Banknote, Wallet, Star, SlidersHorizontal } from 'lucide-react';
+import { Users, Clock, Umbrella, Banknote, Wallet, Star, SlidersHorizontal, Briefcase, ListChecks, Scale, GraduationCap, CalendarRange } from 'lucide-react';
 import type { ComponentType } from 'react';
 
-export type HrSectionSlug = 'employees' | 'attendance' | 'leave' | 'payroll' | 'loans' | 'appraisals' | 'settings';
+export type HrSectionSlug = 'employees' | 'attendance' | 'leave' | 'payroll' | 'loans' | 'appraisals'
+  | 'recruitment' | 'onboarding' | 'conduct' | 'training' | 'rota' | 'settings';
+
+/** Sections drawn by their own components rather than the main HR workspace. */
+export const PEOPLE_SECTIONS: HrSectionSlug[] = ['recruitment', 'onboarding', 'conduct', 'training', 'rota'];
+export const HR_ROLES = ['business_owner', 'hr_manager'];
 
 export interface HrNavItem {
   slug: HrSectionSlug;
@@ -9,6 +14,8 @@ export interface HrNavItem {
   title: string;
   subtitle: string;
   icon: ComponentType<{ className?: string }>;
+  /** Who may open it, when more than HR. */
+  roles?: string[];
 }
 
 export const HR_SECTIONS: HrNavItem[] = [
@@ -53,6 +60,42 @@ export const HR_SECTIONS: HrNavItem[] = [
     title: 'Performance Appraisals',
     subtitle: 'Rate employees each period and share feedback',
     icon: Star,
+  },
+  {
+    slug: 'recruitment',
+    label: 'Recruitment',
+    title: 'Recruitment',
+    subtitle: 'Job openings, applicants and your careers page',
+    icon: Briefcase,
+  },
+  {
+    slug: 'onboarding',
+    label: 'Joiners & leavers',
+    title: 'Joiners & leavers',
+    subtitle: 'Checklists for people starting and leaving',
+    icon: ListChecks,
+  },
+  {
+    slug: 'conduct',
+    label: 'Conduct',
+    title: 'Conduct',
+    subtitle: 'Warnings, file notes and commendations',
+    icon: Scale,
+  },
+  {
+    slug: 'training',
+    label: 'Training',
+    title: 'Training & certificates',
+    subtitle: 'Courses, certificates and licences, and when they expire',
+    icon: GraduationCap,
+  },
+  {
+    slug: 'rota',
+    label: 'Rota',
+    title: 'Shift rota',
+    subtitle: 'Plan the week, then send everyone their shifts',
+    icon: CalendarRange,
+    roles: ['business_owner', 'hr_manager', 'branch_manager'],
   },
   // Last, and deliberately its own place. Rules you set once and rarely revisit
   // do not belong on the page you use every week to get people paid.

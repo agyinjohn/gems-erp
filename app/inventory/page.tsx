@@ -479,6 +479,7 @@ export default function InventoryPage() {
   const [locConfirm, setLocConfirm] = useState<any>(null);
   const [locForm, setLocForm] = useState({ name:'', code:'', type:'shelf', description:'' });
   const [form, setForm] = useState({ name:'', sku:'', barcode:'', description:'', category_id:'', price:'', cost_price:'', stock_qty:'', low_stock_threshold:'10', unit:'piece', sell_online:true, images: [] as string[], attributes: {} as Record<string,any>, short_description:'', brand:'', highlights: [] as string[],
+    track_batches: false, track_serials: false, warranty_months: '' as string | number,
     option_values: {} as Record<string, string[]>, variant_stock: {} as Record<string, { stock_qty: number }> });
   const [catForm, setCatForm] = useState({ name:'', description:'', scope:'product' as 'product'|'service', custom_fields: [] as FieldDef[], options: [] as OptionDef[] });
   const [selectedTemplate, setSelectedTemplate] = useState<string>('');
@@ -489,6 +490,7 @@ export default function InventoryPage() {
   const [adjustSupplier, setAdjustSupplier] = useState('');
   const [adjustCost, setAdjustCost] = useState('');
   const [adjustExpiry, setAdjustExpiry] = useState('');
+  const [adjustSerials, setAdjustSerials] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [labelProduct, setLabelProduct] = useState<any>(null);
@@ -610,14 +612,15 @@ export default function InventoryPage() {
     (!filterCat || (p.category_id?._id || p.category_id) == filterCat)
   );
 
-  const openAdd = () => { setForm({ name:'',sku:'',barcode:'',description:'',category_id:'',price:'',cost_price:'',stock_qty:'',low_stock_threshold:'10',unit:'piece',sell_online:true,images:[],attributes:{},short_description:'',brand:'',highlights:[],option_values:{},variant_stock:{} }); setError(''); setModal('add'); };
+  const openAdd = () => { setForm({ name:'',sku:'',barcode:'',description:'',category_id:'',price:'',cost_price:'',stock_qty:'',low_stock_threshold:'10',unit:'piece',sell_online:true,images:[],attributes:{},short_description:'',brand:'',highlights:[],track_batches:false,track_serials:false,warranty_months:'',option_values:{},variant_stock:{} }); setError(''); setModal('add'); };
   const openEdit = (p: any) => { setSelected(p); setForm({ name:p.name,sku:p.sku||'',barcode:p.barcode||'',description:p.description||'',category_id:p.category_id?._id||p.category_id||'',price:p.price,cost_price:p.cost_price,stock_qty:p.stock_qty,low_stock_threshold:p.low_stock_threshold,unit:p.unit,sell_online:p.sell_online!==false,images:Array.isArray(p.images)?p.images.filter(Boolean):[],attributes:p.attributes||{},short_description:p.short_description||'',brand:p.brand||'',highlights:Array.isArray(p.highlights)?p.highlights.filter(Boolean):[],
+    track_batches:!!p.track_batches,track_serials:!!p.track_serials,warranty_months:p.warranty_months||'',
     // Rebuilt from the rows already saved, so opening a shirt shows the sizes
     // it comes in and the count behind each rather than an empty grid.
     option_values: optionValuesOf(p),
     variant_stock: Object.fromEntries((p.variants||[]).map((v:any) => [v.key, { stock_qty: v.stock_qty || 0 }])) });
     setError(''); setModal('edit'); };
-  const openAdjust = (p: any) => { setSelected(p); setAdjustQty(''); setAdjustType('add'); setAdjustNote(''); setAdjustBatch(''); setAdjustSupplier(''); setAdjustCost(''); setAdjustExpiry(''); setModal('adjust'); };
+  const openAdjust = (p: any) => { setSelected(p); setAdjustQty(''); setAdjustType('add'); setAdjustNote(''); setAdjustBatch(''); setAdjustSupplier(''); setAdjustCost(''); setAdjustExpiry(''); setAdjustSerials(''); setModal('adjust'); };
 
   const save = async () => {
     setSaving(true); setError('');
@@ -639,6 +642,7 @@ export default function InventoryPage() {
       await api.post(`/products/${selected.id}/adjust-stock`, {
         quantity: delta,
         notes: adjustNote,
+        ...(selected?.track_serials && { serials: adjustSerials }),
         ...(adjustType === 'add' && {
           batch_number:  adjustBatch,
           supplier_name: adjustSupplier,
@@ -994,6 +998,35 @@ export default function InventoryPage() {
             </label>
           </div>
 
+          {/* How each unit is kept track of. */}
+          <div className="col-span-2 border-t border-gray-100 pt-4 space-y-3">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={!!form.track_batches}
+                onChange={e => setForm(f => ({ ...f, track_batches: e.target.checked }))} />
+              <span>
+                <span className="text-sm font-medium text-gray-800">Keep by batch and expiry date</span>
+                <span className="block text-xs text-gray-400">
+                  For food, drinks, drugs and cosmetics. Every delivery needs its expiry date, and sales take the stock that expires first.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={!!form.track_serials}
+                onChange={e => setForm(f => ({ ...f, track_serials: e.target.checked }))} />
+              <span>
+                <span className="text-sm font-medium text-gray-800">Keep serial numbers</span>
+                <span className="block text-xs text-gray-400">
+                  For phones, laptops and appliances. Each unit is recorded when it arrives and named when it is sold.
+                </span>
+              </span>
+            </label>
+            <div className="max-w-[14rem]">
+              <label className="form-label">Warranty (months)</label>
+              <input type="number" min="0" className="form-input" placeholder="None" value={form.warranty_months}
+                onChange={e => setForm(f => ({ ...f, warranty_months: e.target.value.replace(/[^0-9]/g, '') }))} />
+            </div>
+          </div>
+
           <div className="col-span-2"><label className="form-label">Description</label><textarea {...inputProps('description')} rows={3} placeholder="Description…" /></div>
           <div className="col-span-2">
             <ProductImageUpload
@@ -1240,16 +1273,30 @@ export default function InventoryPage() {
             )}
           </div>
           <div><label className="form-label">Reason / Notes</label><input className="form-input" placeholder="e.g. Received from supplier" value={adjustNote} onChange={e => setAdjustNote(e.target.value)} /></div>
+          {selected?.track_serials && (() => {
+            const count = adjustSerials.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean).length;
+            const want = parseInt(adjustQty) || 0;
+            return (
+              <div>
+                <label className="form-label">Serial numbers</label>
+                <textarea className="form-input font-mono text-sm" rows={3} placeholder="One per line" value={adjustSerials}
+                  onChange={e => setAdjustSerials(e.target.value)} />
+                <p className={`text-xs mt-1 ${want && count !== want ? 'text-amber-600' : 'text-gray-400'}`}>
+                  {count} of {want || '—'} entered{adjustType === 'remove' ? ', for the units going out' : ''}.
+                </p>
+              </div>
+            );
+          })()}
         </div>
         {/* Batch details — only relevant when adding stock */}
         {adjustType === 'add' && (
           <div className="mt-4 border-t border-gray-100 pt-4 space-y-3">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Batch details <span className="font-normal text-gray-400">(optional)</span></p>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Batch details <span className="font-normal text-gray-400">{selected?.track_batches ? '(expiry date needed)' : '(optional)'}</span></p>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="form-label">Batch number</label><input className="form-input" placeholder="e.g. BATCH-001" value={adjustBatch} onChange={e => setAdjustBatch(e.target.value)} /></div>
               <div><label className="form-label">Supplier</label><input className="form-input" placeholder="Supplier name" value={adjustSupplier} onChange={e => setAdjustSupplier(e.target.value)} /></div>
               <div><label className="form-label">Unit cost (GH₵)</label><input type="number" className="form-input" placeholder="0.00" value={adjustCost} onChange={e => setAdjustCost(e.target.value)} /></div>
-              <div><label className="form-label">Expiry date</label><input type="date" className="form-input" value={adjustExpiry} onChange={e => setAdjustExpiry(e.target.value)} /></div>
+              <div><label className="form-label">Expiry date{selected?.track_batches && <span className="text-red-500"> *</span>}</label><input type="date" className="form-input" value={adjustExpiry} onChange={e => setAdjustExpiry(e.target.value)} /></div>
             </div>
           </div>
         )}
@@ -1744,8 +1791,9 @@ export default function InventoryPage() {
             ))}
           </div>
           <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-            <div className="px-5 py-4 border-b border-gray-100">
+            <div className="px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-gray-800">Expiring Batches <span className="text-gray-400 font-normal text-sm">({expiryItems.length})</span></h3>
+              <Link href="/batches" className="text-sm text-[#0D3B6E] hover:underline">Write off, trace a batch, look up a serial →</Link>
             </div>
             {expiryLoading ? <Spinner /> :
             expiryItems.length === 0 ? (
@@ -1771,7 +1819,7 @@ export default function InventoryPage() {
                         <td className="px-5 py-3 text-gray-600">{new Date(item.expiry_date).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' })}</td>
                         <td className="px-5 py-3">
                           <span className={`font-bold ${ item.days_left <= 0 ? 'text-red-600' : item.days_left <= 7 ? 'text-orange-600' : 'text-yellow-600' }`}>
-                            {item.days_left <= 0 ? 'Expired' : `${item.days_left}d`}
+                            {item.days_left < 0 ? 'Expired' : item.days_left === 0 ? 'Today' : `${item.days_left}d`}
                           </span>
                         </td>
                         <td className="px-5 py-3">

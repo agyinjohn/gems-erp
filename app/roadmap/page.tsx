@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Package, CheckCircle, Clock, Zap } from 'lucide-react';
+import { SupportEmailLink } from '@/components/site/SupportLinks';
 
 export const metadata = { title: 'Roadmap — GEMS by GTHINK' };
 
@@ -135,7 +136,7 @@ export default function RoadmapPage() {
         </div>
 
         <div className="max-w-3xl mx-auto mt-10 text-center">
-          <p className="text-sm text-gray-400">Have a feature request? <a href="mailto:gthinkcompanylimited@gmail.com?subject=Feature Request" className="text-[#0D3B6E] font-semibold hover:underline">Let us know</a></p>
+          <p className="text-sm text-gray-400">Have a feature request? <SupportEmailLink subject="Feature Request" className="text-[#0D3B6E] font-semibold hover:underline" label="Let us know" /></p>
         </div>
       </section>
 

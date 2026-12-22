@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Package, ArrowRight, MapPin, Clock } from 'lucide-react';
+import { SupportEmailLink } from '@/components/site/SupportLinks';
 
 export const metadata = { title: 'Careers — GEMS by GTHINK' };
 
@@ -81,14 +82,14 @@ export default function CareersPage() {
                     </div>
                   </div>
                 </div>
-                <a href={`mailto:gthinkcompanylimited@gmail.com?subject=Application: ${job.title}`}
+                <SupportEmailLink subject={`Application: ${job.title}`} label={null}
                   className="inline-flex items-center gap-1.5 bg-[#0D3B6E] hover:bg-[#1A5294] text-white text-xs font-bold px-4 py-2 rounded-xl transition-colors flex-shrink-0">
                   Apply <ArrowRight className="w-3 h-3" />
-                </a>
+                </SupportEmailLink>
               </div>
             ))}
           </div>
-          <p className="text-center text-sm text-gray-400 mt-8">Don't see a role that fits? Send your CV to <a href="mailto:gthinkcompanylimited@gmail.com" className="text-[#0D3B6E] font-semibold hover:underline">gthinkcompanylimited@gmail.com</a></p>
+          <p className="text-center text-sm text-gray-400 mt-8">Don't see a role that fits? Send your CV to <SupportEmailLink className="text-[#0D3B6E] font-semibold hover:underline" /></p>
         </div>
       </section>
 

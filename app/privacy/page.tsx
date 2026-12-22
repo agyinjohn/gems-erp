@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Package, Shield, Eye, Lock, Trash2, Bell, Globe, UserCheck, RefreshCw, Mail, Phone } from 'lucide-react';
+import { SupportEmailLink, SupportPhoneLink } from '@/components/site/SupportLinks';
 import SiteFooter from '@/components/SiteFooter';
 
 export const metadata = { title: 'Privacy Policy — GEMS by GTHINK' };
@@ -116,7 +117,7 @@ const SECTIONS = [
       'Right to portability — receive your data in a portable format',
       'Right to object — opt out of marketing communications at any time',
     ],
-    note: 'To exercise any of these rights, contact us at gthinkcompanylimited@gmail.com.',
+    note: 'To exercise any of these rights, email us at the address at the bottom of this page.',
   },
   {
     id: 'changes',
@@ -262,14 +263,14 @@ export default function PrivacyPage() {
               <h3 className="font-extrabold text-lg mb-2">Questions about this policy?</h3>
               <p className="text-blue-200 text-sm mb-5">Our team is happy to help clarify anything in this Privacy Policy.</p>
               <div className="flex flex-col sm:flex-row gap-3">
-                <a href="mailto:gthinkcompanylimited@gmail.com"
+                <SupportEmailLink
                   className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors">
-                  <Mail className="w-4 h-4" /> gthinkcompanylimited@gmail.com
-                </a>
-                <a href="tel:+233241550366"
+                  <Mail className="w-4 h-4" /> 
+                </SupportEmailLink>
+                <SupportPhoneLink
                   className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors">
-                  <Phone className="w-4 h-4" /> +233 241 550 366
-                </a>
+                  <Phone className="w-4 h-4" /> 
+                </SupportPhoneLink>
               </div>
             </div>
 

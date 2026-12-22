@@ -17,13 +17,17 @@ interface Conversation {
 
 interface Message {
   id: string;
+  conversation_id?: string;
   sender_id: { name: string; role: string };
   sender_role: 'tenant' | 'admin';
   message: string;
   createdAt: string;
 }
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:5000';
+const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/?$/, '') || 'http://localhost:5000';
+
+/** Adds a message once, however many times it arrives (our own send and its live echo). */
+const addOnce = (list: Message[], msg: Message) => (list.some(m => m.id === msg.id) ? list : [...list, msg]);
 
 export default function SupportPage() {
   const [convs, setConvs] = useState<Conversation[]>([]);
@@ -32,6 +36,8 @@ export default function SupportPage() {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
   const [msgLoading, setMsgLoading] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const [offline, setOffline] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<Conversation | null>(null);
@@ -39,11 +45,29 @@ export default function SupportPage() {
 
   useEffect(() => {
     loadConversations();
-    const socket = io(SOCKET_URL, { transports: ['websocket'], auth: { token: localStorage.getItem('gems_token') || '' } });
-    socket.emit('join_admin');
+    // Websocket first, plain HTTP if a network blocks it.
+    const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'], auth: { token: localStorage.getItem('gems_token') || '' } });
+    // The server forgets our rooms whenever the connection drops (a restart, a
+    // server waking up), so rejoin on every connect and catch up on anything missed.
+    socket.on('connect', async () => {
+      setOffline(false);
+      socket.emit('join_admin');
+      const open = selectedRef.current;
+      if (open) {
+        socket.emit('join_conversation', open.id);
+        try {
+          const r = await api.get(`/chat/messages/${open.id}`);
+          if (selectedRef.current?.id === open.id) setMessages(prev => (r.data.data as Message[]).reduce(addOnce, prev));
+        } catch { /* the next connect tries again */ }
+      }
+      loadConversations();
+    });
+    socket.on('disconnect', () => setOffline(true));
     socket.on('new_tenant_message', () => loadConversations());
     socket.on('new_message', (msg: Message) => {
-      setMessages(prev => [...prev, msg]);
+      // Only the conversation on screen; a late one from the last chat stays there.
+      if (String(msg.conversation_id) !== String(selectedRef.current?.id)) return;
+      setMessages(prev => addOnce(prev, msg));
     });
     socketRef.current = socket;
     return () => { socket.disconnect(); };
@@ -56,22 +80,30 @@ export default function SupportPage() {
   const loadConversations = async () => {
     try {
       const res = await api.get('/chat/admin/conversations');
-      setConvs(res.data.data);
+      // The chat on screen is being read, whatever the count says.
+      const list: Conversation[] = (res.data.data as Conversation[])
+        .map(c => (c.id === selectedRef.current?.id ? { ...c, unread_admin: 0 } : c));
+      setConvs(list);
+      // A client writing again reopens a resolved chat; keep the open one in step.
+      setSelected(prev => (prev ? list.find(c => c.id === prev.id) ?? prev : prev));
     } finally {
       setLoading(false);
     }
   };
 
   const selectConv = async (conv: Conversation) => {
-    setSelected(conv);
-    setMsgLoading(true);
     if (socketRef.current) {
-      if (selectedRef.current) socketRef.current.emit('leave_conversation', selectedRef.current.id);
+      if (selectedRef.current && selectedRef.current.id !== conv.id) socketRef.current.emit('leave_conversation', selectedRef.current.id);
       socketRef.current.emit('join_conversation', conv.id);
     }
+    selectedRef.current = conv;
+    setSelected(conv);
+    setMessages([]);
+    setSendError('');
+    setMsgLoading(true);
     try {
       const res = await api.get(`/chat/messages/${conv.id}`);
-      setMessages(res.data.data);
+      if (selectedRef.current?.id === conv.id) setMessages(prev => (res.data.data as Message[]).reduce(addOnce, prev));
       setConvs(prev => prev.map(c => c.id === conv.id ? { ...c, unread_admin: 0 } : c));
     } finally {
       setMsgLoading(false);
@@ -82,7 +114,15 @@ export default function SupportPage() {
     if (!text.trim() || !selected) return;
     const body = text.trim();
     setText('');
-    await api.post('/chat/messages', { conversation_id: selected.id, message: body });
+    setSendError('');
+    try {
+      // Show it from the reply, not only when the live echo comes back.
+      const r = await api.post('/chat/messages', { conversation_id: selected.id, message: body });
+      setMessages(prev => addOnce(prev, r.data.data));
+    } catch (e: unknown) {
+      setText(body);
+      setSendError((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Reply not sent. Check your connection and try again.');
+    }
   };
 
   const resolve = async (id: string) => {
@@ -201,6 +241,11 @@ export default function SupportPage() {
                 <div ref={bottomRef} />
               </div>
 
+              {(sendError || offline) && (
+                <p role="status" className={`px-4 py-2 text-xs border-t ${sendError ? 'bg-red-50 text-red-600 border-red-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
+                  {sendError || 'Reconnecting… new messages will appear when the connection is back.'}
+                </p>
+              )}
               {selected.status === 'open' && (
                 <div className="px-4 py-3 border-t border-gray-100 flex items-center gap-2">
                   <input

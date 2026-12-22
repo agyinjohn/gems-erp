@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Package, Download } from 'lucide-react';
+import { SupportEmailLink } from '@/components/site/SupportLinks';
 
 export const metadata = { title: 'Press — GEMS by GTHINK' };
 
@@ -74,10 +75,10 @@ export default function PressPage() {
         <div className="max-w-2xl mx-auto text-center">
           <h2 className="text-2xl font-extrabold text-gray-900 mb-4">Press Enquiries</h2>
           <p className="text-gray-500 mb-6">For interviews, quotes or media requests, reach out to our press team directly.</p>
-          <a href="mailto:gthinkcompanylimited@gmail.com?subject=Press Enquiry"
+          <SupportEmailLink subject="Press Enquiry" label={null}
             className="inline-flex items-center gap-2 bg-[#0D3B6E] hover:bg-[#1A5294] text-white font-bold px-8 py-3.5 rounded-xl transition-colors">
             Contact Press Team
-          </a>
+          </SupportEmailLink>
         </div>
       </section>
 

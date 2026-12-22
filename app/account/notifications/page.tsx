@@ -29,7 +29,7 @@ const CHANNELS: { key: Channel; label: string; icon: typeof Bell }[] = [
   { key: 'email', label: 'Email', icon: Mail },
   { key: 'sms', label: 'Text', icon: MessageSquare },
 ];
-const ORDER = ['sales', 'stock', 'procurement', 'hr', 'work', 'projects', 'finance', 'billing', 'security'];
+const ORDER = ['team', 'sales', 'stock', 'procurement', 'hr', 'work', 'projects', 'finance', 'billing', 'security'];
 const card = 'bg-white rounded-xl border border-gray-100 shadow-sm';
 
 function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {

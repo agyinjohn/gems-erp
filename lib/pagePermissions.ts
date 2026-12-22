@@ -29,6 +29,9 @@ export const PAGE_CATALOG: PageDef[] = [
   { href: '/dashboard',      label: 'Dashboard',        group: 'General', legacy: 'dashboard.view' },
   { href: '/ess',            label: 'My Portal',        group: 'General', legacy: 'ess.view' },
   { href: '/tasks',          label: 'My Tasks',         group: 'General', legacy: null, always: true },
+  { href: '/team',           label: 'Team',             group: 'General', legacy: null, always: true },
+  { href: '/calendar',       label: 'Calendar',         group: 'General', legacy: null, always: true },
+  { href: '/documents',      label: 'Documents',        group: 'General', legacy: null, always: true },
   { href: '/account/security', label: 'Account security', group: 'General', legacy: null, always: true },
   { href: '/account/notifications', label: 'Notification settings', group: 'General', legacy: null, always: true },
   { href: '/notifications',  label: 'Notifications',    group: 'General', legacy: null, always: true },
@@ -38,6 +41,7 @@ export const PAGE_CATALOG: PageDef[] = [
   { href: '/orders',         label: 'Orders / Sales',   group: 'Sales & Stock', legacy: 'orders.view' },
   { href: '/daily-sales',    label: 'Daily Sales',      group: 'Sales & Stock', legacy: 'reports.view' },
   { href: '/inventory',      label: 'Inventory',        group: 'Sales & Stock', legacy: 'inventory.view' },
+  { href: '/batches',        label: 'Batches & serials', group: 'Sales & Stock', legacy: 'inventory.view' },
   { href: '/assets',         label: 'Assets',           group: 'Sales & Stock', legacy: 'inventory.view' },
   { href: '/procurement',    label: 'Procurement',      group: 'Sales & Stock', legacy: 'procurement.view' },
 
@@ -52,6 +56,9 @@ export const PAGE_CATALOG: PageDef[] = [
 
   ...HR,
 
+  { href: '/quotes',         label: 'Quotes',           group: 'Finance', legacy: 'accounting.view' },
+  { href: '/receivables',    label: 'Receivables',      group: 'Finance', legacy: 'accounting.view' },
+  { href: '/petty-cash',     label: 'Petty cash',       group: 'Finance', legacy: 'accounting.view' },
   { href: '/payment-logs',   label: 'Payments',         group: 'Finance', legacy: 'accounting.view' },
   { href: '/refunds',        label: 'Refunds',          group: 'Finance', legacy: 'accounting.view' },
   { href: '/payouts',        label: 'Payouts',          group: 'Finance', legacy: null },
