@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useAuth, type TwoFactorChallenge } from '@/lib/auth';
 import api from '@/lib/api';
 import {
-  Eye, EyeOff, Loader2, ArrowRight, ArrowLeft, KeyRound, Package, ShieldCheck,
+  Eye, EyeOff, Loader2, ArrowRight, ArrowLeft, KeyRound, Package,
   ChevronDown, AlertCircle, CheckCircle2,
 } from 'lucide-react';
 
@@ -114,203 +114,189 @@ export default function LoginPage() {
       ? 'Open your authenticator app and enter the 6-digit code for GEMS.'
       : `We sent a 6-digit code by ${sentBy} to ${challenge?.destination || 'you'}. It expires in 10 minutes.`;
 
-  const input = 'block w-full h-11 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm transition-colors focus:border-[#0D3B6E] focus:outline-none focus:ring-2 focus:ring-[#0D3B6E]/20';
-  const label = 'block text-sm font-medium text-slate-700';
-  const primary = 'w-full h-11 rounded-lg bg-[#0D3B6E] text-white text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 transition-colors hover:bg-[#0a2f59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D3B6E] focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed';
-  const link = 'font-semibold text-[#0D3B6E] hover:text-[#0a2f59] hover:underline underline-offset-2';
+  // Soft filled fields: grey at rest, white with a navy ring when in use.
+  const field = 'block w-full h-12 rounded-xl border border-transparent bg-slate-100 px-4 text-[15px] text-slate-900 placeholder:text-slate-500 transition-colors hover:bg-slate-200/70 focus:border-[#0D3B6E] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0D3B6E]/10';
+  const primary = 'w-full h-12 rounded-xl bg-[#0D3B6E] text-[15px] font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors hover:bg-[#0a2f59] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0D3B6E]/25 disabled:opacity-60 disabled:cursor-not-allowed';
+  const link = 'font-medium text-[#0D3B6E] hover:text-[#0a2f59] hover:underline underline-offset-2';
 
   return (
-    <div className="flex min-h-dvh flex-col bg-white px-5 sm:px-8">
-      <header className="mx-auto flex h-20 w-full max-w-6xl items-center">
-        <Link href="/" className="inline-flex items-center gap-2.5" aria-label="GEMS home">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0D3B6E]">
-            <Package className="h-5 w-5 text-white" aria-hidden />
-          </span>
-          <span className="leading-tight">
-            <span className="block text-base font-bold tracking-tight text-slate-900">GEMS</span>
-            <span className="block text-[11px] text-slate-500">GTHINK Enterprise Management</span>
-          </span>
-        </Link>
-      </header>
+    <div className="flex min-h-dvh flex-col bg-white px-5">
+      <main className="flex flex-1 items-center justify-center py-12">
+        <div className="w-full max-w-[380px]">
 
-      <main className="flex flex-1 items-center justify-center py-10">
-        <div className="w-full max-w-sm">
-            <h1 className="text-[28px] font-bold leading-tight tracking-tight text-slate-900">
-              {challenge ? 'Enter your code' : 'Sign in to your account'}
+          <div className="text-center">
+            <Link href="/" aria-label="GEMS home" className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0D3B6E] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0D3B6E]/25">
+              <Package className="h-7 w-7 text-white" aria-hidden />
+            </Link>
+            <h1 className="mt-6 text-[26px] font-bold tracking-tight text-slate-900">
+              {challenge ? 'Enter your code' : 'Welcome back'}
             </h1>
-            <p className="mt-2 text-[15px] text-slate-600">
-              {challenge ? 'One more step to keep your account safe.' : 'Welcome back. Enter your details to continue.'}
+            <p className="mt-1.5 text-[15px] text-slate-500">
+              {challenge ? 'One more step to keep your account safe' : 'Sign in to your GEMS workspace'}
             </p>
+          </div>
 
-            {error && (
-              <div role="alert" className="mt-6 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-800">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden />
-                <span>{error}</span>
+          {error && (
+            <div role="alert" className="mt-7 flex items-start gap-2.5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Second step: the code */}
+          {challenge && (
+            <form onSubmit={handleCode} className="mt-7 space-y-3.5">
+              <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+                <span>{codeHint}</span>
               </div>
-            )}
-
-            {/* Second step: the code */}
-            {challenge && (
-              <form onSubmit={handleCode} className="mt-6 space-y-5">
-                <div className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-700">
-                  <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden />
-                  <span>{codeHint}</span>
+              {info && !error && (
+                <div role="status" className="flex items-start gap-2.5 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+                  <span>{info}</span>
                 </div>
-                {info && !error && (
-                  <div role="status" className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
-                    <span>{info}</span>
-                  </div>
-                )}
-                <div className="space-y-1.5">
-                  <label htmlFor="code" className={label}>
-                    {useRecovery ? 'Recovery code' : challenge.method === 'totp' ? 'Authentication code' : `Code from your ${sentBy}`}
-                  </label>
-                  <input
-                    id="code"
-                    autoFocus
-                    required
-                    inputMode={useRecovery ? 'text' : 'numeric'}
-                    autoComplete="one-time-code"
-                    maxLength={useRecovery ? 12 : 6}
-                    placeholder={useRecovery ? 'XXXXX-XXXXX' : '000000'}
-                    value={code}
-                    onChange={e => setCode(useRecovery ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className={`${input} h-12 text-center text-lg font-semibold tracking-[0.3em] placeholder:tracking-normal tabular-nums`}
-                  />
-                </div>
-                <button type="submit" disabled={loading || code.trim().length < (useRecovery ? 10 : 6)} className={primary}>
-                  {loading ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking…</> : 'Verify and sign in'}
-                </button>
-                {challenge.method !== 'totp' && !useRecovery && (
-                  <p className="text-sm text-slate-600">
-                    Didn&apos;t get it?{' '}
-                    <button type="button" onClick={resend} disabled={cooldown > 0}
-                      className={`${link} disabled:cursor-default disabled:text-slate-400 disabled:no-underline`}>
-                      {cooldown > 0 ? `Send again in ${cooldown}s` : 'Send a new code'}
-                    </button>
-                  </p>
-                )}
-                <div className="flex items-center justify-between border-t border-slate-200 pt-4 text-sm">
-                  <button type="button" onClick={backToPassword} className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900">
-                    <ArrowLeft className="h-4 w-4" aria-hidden /> Back
+              )}
+              <label htmlFor="code" className="sr-only">
+                {useRecovery ? 'Recovery code' : challenge.method === 'totp' ? 'Authentication code' : `Code from your ${sentBy}`}
+              </label>
+              <input
+                id="code"
+                autoFocus
+                required
+                inputMode={useRecovery ? 'text' : 'numeric'}
+                autoComplete="one-time-code"
+                maxLength={useRecovery ? 12 : 6}
+                placeholder={useRecovery ? 'XXXXX-XXXXX' : '6-digit code'}
+                value={code}
+                onChange={e => setCode(useRecovery ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className={`${field} text-center text-lg font-semibold tracking-[0.35em] tabular-nums placeholder:text-[15px] placeholder:font-normal placeholder:tracking-normal`}
+              />
+              <button type="submit" disabled={loading || code.trim().length < (useRecovery ? 10 : 6)} className={primary}>
+                {loading ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking…</> : 'Verify and sign in'}
+              </button>
+              {challenge.method !== 'totp' && !useRecovery && (
+                <p className="pt-1 text-center text-sm text-slate-500">
+                  Didn&apos;t get it?{' '}
+                  <button type="button" onClick={resend} disabled={cooldown > 0}
+                    className={`${link} disabled:cursor-default disabled:text-slate-400 disabled:no-underline`}>
+                    {cooldown > 0 ? `Send again in ${cooldown}s` : 'Send a new code'}
                   </button>
-                  <button type="button" onClick={() => { setUseRecovery(v => !v); setCode(''); setError(''); }} className={link}>
-                    {useRecovery
-                      ? (challenge.method === 'totp' ? 'Use my authenticator app' : `Use the code from my ${sentBy}`)
-                      : 'Use a recovery code'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* First step: email and password */}
-            {!challenge && (
-              <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-                <div className="space-y-1.5">
-                  <label htmlFor="email" className={label}>Email address</label>
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    autoFocus
-                    placeholder="name@company.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    className={input}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="password" className={label}>Password</label>
-                    <Link href="/forgot-password" className={`text-sm ${link}`}>Forgot password?</Link>
-                  </div>
-                  <div className="relative">
-                    <input
-                      id="password"
-                      type={showPw ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      required
-                      placeholder="Enter your password"
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      className={`${input} pr-11`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPw(v => !v)}
-                      aria-label={showPw ? 'Hide password' : 'Show password'}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-2 text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D3B6E]/30"
-                    >
-                      {showPw ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
-                    </button>
-                  </div>
-                </div>
-
-                <button type="submit" disabled={loading} className={primary}>
-                  {loading ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Signing in…</> : 'Sign in'}
+                </p>
+              )}
+              <div className="flex items-center justify-between pt-3 text-sm">
+                <button type="button" onClick={backToPassword} className="inline-flex items-center gap-1 font-medium text-slate-500 hover:text-slate-900">
+                  <ArrowLeft className="h-4 w-4" aria-hidden /> Back
                 </button>
-              </form>
-            )}
+                <button type="button" onClick={() => { setUseRecovery(v => !v); setCode(''); setError(''); }} className={link}>
+                  {useRecovery
+                    ? (challenge.method === 'totp' ? 'Use my authenticator app' : `Use the code from my ${sentBy}`)
+                    : 'Use a recovery code'}
+                </button>
+              </div>
+            </form>
+          )}
 
-            {/* Demo accounts — only when the platform admin turns them on */}
-            {demoEnabled && !challenge && (
-              <div className="mt-6 rounded-lg border border-slate-200">
+          {/* First step: email and password */}
+          {!challenge && (
+            <form onSubmit={handleSubmit} className="mt-9 space-y-3.5">
+              <label htmlFor="email" className="sr-only">Email address</label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                required
+                autoFocus
+                placeholder="Email address"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                className={field}
+              />
+              <div className="relative">
+                <label htmlFor="password" className="sr-only">Password</label>
+                <input
+                  id="password"
+                  type={showPw ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  placeholder="Password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  className={`${field} pr-12`}
+                />
                 <button
                   type="button"
-                  onClick={() => setShowDemo(v => !v)}
-                  aria-expanded={showDemo}
-                  className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left text-sm"
+                  onClick={() => setShowPw(v => !v)}
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D3B6E]/30"
                 >
-                  <span>
-                    <span className="block font-medium text-slate-800">Try a demo account</span>
-                    <span className="block text-xs text-slate-500 mt-0.5">Fills in the email for the role you pick</span>
-                  </span>
-                  <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${showDemo ? 'rotate-180' : ''}`} aria-hidden />
+                  {showPw ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
                 </button>
-                {showDemo && (
-                  <ul className="divide-y divide-slate-100 border-t border-slate-200">
-                    {DEMO_ACCOUNTS.map(acc => (
-                      <li key={acc.email}>
-                        <button
-                          type="button"
-                          onClick={() => { setEmail(acc.email); setPassword(''); setShowDemo(false); setError(''); document.getElementById('password')?.focus(); }}
-                          className="group flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-slate-50"
-                        >
-                          <span className="w-28 shrink-0 text-sm font-medium text-slate-800">{acc.label}</span>
-                          <span className="flex-1 truncate text-xs text-slate-500">{acc.email}</span>
-                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-[#0D3B6E]" aria-hidden />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
               </div>
-            )}
+              <div className="flex justify-end">
+                <Link href="/forgot-password" className={`text-sm ${link}`}>Forgot password?</Link>
+              </div>
+              <button type="submit" disabled={loading} className={primary}>
+                {loading ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Signing in…</> : 'Sign in'}
+              </button>
+            </form>
+          )}
 
-            {!challenge && (
-              <p className="mt-6 text-sm text-slate-600">
-                New to GEMS?{' '}
-                <Link href="/register" className={link}>Create an account</Link>
-              </p>
-            )}
-          <p className="mt-10 flex items-center gap-1.5 text-xs text-slate-500">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            Encrypted connection · Two-factor sign-in available
+          {/* Demo accounts — only when the platform admin turns them on */}
+          {demoEnabled && !challenge && (
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => setShowDemo(v => !v)}
+                aria-expanded={showDemo}
+                className="mx-auto flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800"
+              >
+                Try a demo account
+                <ChevronDown className={`h-4 w-4 transition-transform ${showDemo ? 'rotate-180' : ''}`} aria-hidden />
+              </button>
+              {showDemo && (
+                <ul className="mt-3 overflow-hidden rounded-xl bg-slate-50">
+                  {DEMO_ACCOUNTS.map(acc => (
+                    <li key={acc.email}>
+                      <button
+                        type="button"
+                        onClick={() => { setEmail(acc.email); setPassword(''); setShowDemo(false); setError(''); document.getElementById('password')?.focus(); }}
+                        className="group flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-100"
+                      >
+                        <span className="w-28 shrink-0 text-sm font-medium text-slate-800">{acc.label}</span>
+                        <span className="flex-1 truncate text-xs text-slate-500">{acc.email}</span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-[#0D3B6E]" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {!challenge && (
+            <>
+              <div className="my-7 flex items-center gap-3 text-xs text-slate-400">
+                <span className="h-px flex-1 bg-slate-200" aria-hidden />
+                New to GEMS?
+                <span className="h-px flex-1 bg-slate-200" aria-hidden />
+              </div>
+              <Link
+                href="/register"
+                className="flex h-12 w-full items-center justify-center rounded-xl border border-slate-300 text-[15px] font-semibold text-slate-800 transition-colors hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0D3B6E]/15"
+              >
+                Create an account
+              </Link>
+            </>
+          )}
+
+          <p className="mt-12 text-center text-xs text-slate-400">
+            © {new Date().getFullYear()} GTHINK Company Limited ·{' '}
+            <Link href="/privacy" className="hover:text-slate-700">Privacy</Link> ·{' '}
+            <Link href="/terms" className="hover:text-slate-700">Terms</Link> ·{' '}
+            <Link href="/contact" className="hover:text-slate-700">Help</Link>
           </p>
         </div>
       </main>
-
-      <footer className="mx-auto flex w-full max-w-6xl flex-col items-center gap-2 border-t border-slate-100 py-5 text-xs text-slate-500 sm:flex-row sm:justify-between">
-        <span>© {new Date().getFullYear()} GTHINK Company Limited</span>
-        <span className="flex items-center gap-4">
-          <Link href="/privacy" className="hover:text-slate-800">Privacy</Link>
-          <Link href="/terms" className="hover:text-slate-800">Terms</Link>
-          <Link href="/contact" className="hover:text-slate-800">Help</Link>
-        </span>
-      </footer>
     </div>
   );
 }
