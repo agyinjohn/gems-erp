@@ -5,19 +5,10 @@ import { useAuth, type TwoFactorChallenge } from '@/lib/auth';
 import api from '@/lib/api';
 import {
   Eye, EyeOff, Loader2, ArrowRight, ArrowLeft, KeyRound, Package, ShieldCheck,
-  ChevronDown, AlertCircle, CheckCircle2, ShoppingCart, Boxes, Calculator, Users, FolderKanban,
+  ChevronDown, AlertCircle, CheckCircle2,
 } from 'lucide-react';
 
 type ApiError = { response?: { status?: number; data?: { message?: string; data?: { resend_in?: number } } } };
-
-// What the business gets, shown beside the form on wide screens.
-const MODULES = [
-  { icon: ShoppingCart, title: 'Sales and point of sale', text: 'Orders, invoices and the till, in every branch.' },
-  { icon: Boxes,        title: 'Inventory',               text: 'Stock, batches and purchasing, always current.' },
-  { icon: Calculator,   title: 'Accounting',              text: 'Books that keep themselves as you trade.' },
-  { icon: Users,        title: 'People',                  text: 'HR, payroll, leave and rotas.' },
-  { icon: FolderKanban, title: 'Projects',                text: 'Tasks, timesheets and client sign-off.' },
-];
 
 // Emails only: anything in this file is readable by every visitor, so the
 // passwords stay out of it.
@@ -129,28 +120,23 @@ export default function LoginPage() {
   const link = 'font-semibold text-[#0D3B6E] hover:text-[#0a2f59] hover:underline underline-offset-2';
 
   return (
-    <div className="min-h-dvh bg-white lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <div className="flex min-h-dvh flex-col bg-white px-4">
+      <main className="flex flex-1 flex-col items-center justify-center py-10">
+        <Link href="/" className="mb-8 flex flex-col items-center gap-3 text-center" aria-label="GEMS home">
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0D3B6E] shadow-sm">
+            <Package className="h-6 w-6 text-white" aria-hidden />
+          </span>
+          <span className="leading-tight">
+            <span className="block text-lg font-bold tracking-tight text-slate-900">GEMS</span>
+            <span className="block text-xs text-slate-500">GTHINK Enterprise Management</span>
+          </span>
+        </Link>
 
-      {/* ── The form ── */}
-      <div className="flex min-h-dvh flex-col px-5 sm:px-10">
-        <header className="flex h-20 items-center">
-          <Link href="/" className="inline-flex items-center gap-2.5" aria-label="GEMS home">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0D3B6E]">
-              <Package className="h-5 w-5 text-white" aria-hidden />
-            </span>
-            <span className="leading-tight">
-              <span className="block text-base font-bold tracking-tight text-slate-900">GEMS</span>
-              <span className="block text-[11px] text-slate-500">GTHINK Enterprise Management</span>
-            </span>
-          </Link>
-        </header>
-
-        <main className="flex flex-1 items-center justify-center py-8">
-          <div className="w-full max-w-sm">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+        <div className="w-full max-w-[420px] rounded-2xl border border-slate-200 bg-white px-6 py-8 shadow-[0_1px_3px_rgba(15,23,42,0.06),0_8px_24px_rgba(15,23,42,0.06)] sm:px-9 sm:py-10">
+            <h1 className="text-center text-2xl font-bold tracking-tight text-slate-900">
               {challenge ? 'Enter your code' : 'Sign in to your account'}
             </h1>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-center text-sm text-slate-600">
               {challenge ? 'One more step to keep your account safe.' : 'Welcome back. Enter your details to continue.'}
             </p>
 
@@ -308,48 +294,22 @@ export default function LoginPage() {
                 <Link href="/register" className={link}>Create an account</Link>
               </p>
             )}
-          </div>
-        </main>
-
-        <footer className="flex flex-col gap-2 border-t border-slate-100 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <span>© {new Date().getFullYear()} GTHINK Company Limited</span>
-          <span className="flex items-center gap-4">
-            <Link href="/privacy" className="hover:text-slate-800">Privacy</Link>
-            <Link href="/terms" className="hover:text-slate-800">Terms</Link>
-            <Link href="/contact" className="hover:text-slate-800">Help</Link>
-          </span>
-        </footer>
-      </div>
-
-      {/* ── Beside it, on wide screens: what GEMS is ── */}
-      <aside className="hidden lg:flex flex-col justify-between bg-[#0D3B6E] px-12 py-12 xl:px-16 text-white">
-        <div />
-        <div className="max-w-lg">
-          <h2 className="text-3xl font-bold leading-tight tracking-tight xl:text-4xl">
-            Your whole business, in one workspace.
-          </h2>
-          <p className="mt-4 text-base leading-relaxed text-blue-100">
-            Sales, stock, money, people and projects share one set of records, so every team works from the same numbers.
-          </p>
-          <ul className="mt-10 space-y-5">
-            {MODULES.map(m => (
-              <li key={m.title} className="flex items-start gap-4">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/10 ring-1 ring-white/15">
-                  <m.icon className="h-5 w-5 text-white" aria-hidden />
-                </span>
-                <span>
-                  <span className="block font-semibold">{m.title}</span>
-                  <span className="block text-sm text-blue-100/90 mt-0.5">{m.text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
-        <p className="flex items-center gap-2 text-sm text-blue-100/80">
-          <ShieldCheck className="h-4 w-4" aria-hidden />
-          Encrypted connection, and two-factor sign-in available on every account.
+
+        <p className="mt-6 max-w-[420px] text-center text-xs leading-relaxed text-slate-500">
+          <ShieldCheck className="mr-1.5 inline h-3.5 w-3.5 -translate-y-px align-middle" aria-hidden />
+          Encrypted connection. Two-factor sign-in available on every account.
         </p>
-      </aside>
+      </main>
+
+      <footer className="mx-auto flex w-full max-w-3xl flex-col items-center gap-2 border-t border-slate-100 py-5 text-xs text-slate-500 sm:flex-row sm:justify-between">
+        <span>© {new Date().getFullYear()} GTHINK Company Limited</span>
+        <span className="flex items-center gap-4">
+          <Link href="/privacy" className="hover:text-slate-800">Privacy</Link>
+          <Link href="/terms" className="hover:text-slate-800">Terms</Link>
+          <Link href="/contact" className="hover:text-slate-800">Help</Link>
+        </span>
+      </footer>
     </div>
   );
 }
