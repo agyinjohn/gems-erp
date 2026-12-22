@@ -13,10 +13,10 @@ import {
   Clock, FileText, Loader2, Nfc, Monitor, Maximize2, Minimize2, AlertTriangle, Wrench,
 } from 'lucide-react';
 
-interface Product { id: string; name: string; sku: string; barcode: string | null; price: number; stock_qty: number; category_name: string; images: string[]; item_type?: string; unit_type?: string; duration?: number; pricing_mode?: string; min_price?: number; max_price?: number; }
+interface Product { id: string; name: string; sku: string; barcode: string | null; price: number; stock_qty: number; category_name: string; images: string[]; item_type?: string; unit_type?: string; duration?: number; pricing_mode?: string; min_price?: number; max_price?: number; track_serials?: boolean; }
 // unit_price is set only for open-price items, which are quoted when they are
 // rung up. Everything else is priced from the catalog, server-side.
-interface CartItem { product: Product; quantity: number; unit_price?: number; }
+interface CartItem { product: Product; quantity: number; unit_price?: number; serials?: string[]; }
 interface Receipt { order_number: string; items: CartItem[]; subtotal: number; tax_amount: number; total: number; payment_method: string; payment_ref?: string; amount_tendered: number; change: number; customer_name: string; customer_phone: string; createdAt: string; }
 
 const PAYMENT_METHODS = [
@@ -555,9 +555,18 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
     });
   };
 
+  // What is sent for each line, with the serial of every unit for a product that keeps them.
+  const saleItems = () => cart.map(i => ({
+    product_id: i.product.id, quantity: i.quantity,
+    ...(i.unit_price !== undefined && { unit_price: i.unit_price }),
+    ...(i.product.track_serials && { serials: (i.serials || []).slice(0, i.quantity).map(s => s.trim()).filter(Boolean) }),
+  }));
+
   const completeSale = async () => {
     if (cart.length === 0) return;
     if (!requireShift()) return;
+    const unnamed = cart.find(i => i.product.track_serials && (i.serials || []).slice(0, i.quantity).filter(s => s.trim()).length < i.quantity);
+    if (unnamed) { setError(`Enter the serial number of each ${unnamed.product.name}.`); return; }
     if (paymentMethod === 'cash' && parseFloat(amountTendered) < cartTotal) {
       setError('Amount tendered is less than total.'); return;
     }
@@ -565,7 +574,7 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
     try {
       if (paymentMethod === 'momo') {
         const initRes = await api.post('/pos/paystack/init', {
-          items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity, ...(i.unit_price !== undefined && { unit_price: i.unit_price }) })),
+          items: saleItems(),
           payment_method: paymentMethod,
           customer_name: customerName || 'Walk-in Customer',
           customer_phone: customerPhone,
@@ -577,7 +586,7 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
       if (paymentMethod === 'card' || paymentMethod === 'card_terminal') {
         const saleCustomerName = customerName || 'Walk-in Customer';
         const initRes = await api.post('/pos/paystack/init', {
-          items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity, ...(i.unit_price !== undefined && { unit_price: i.unit_price }) })),
+          items: saleItems(),
           payment_method: paymentMethod,
           customer_name: saleCustomerName,
           customer_phone: customerPhone,
@@ -593,7 +602,7 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
         return;
       }
       const r = await api.post('/pos/sale', {
-        items: cart.map(i => ({ product_id: i.product.id, quantity: i.quantity, ...(i.unit_price !== undefined && { unit_price: i.unit_price }) })),
+        items: saleItems(),
         payment_method: paymentMethod,
         amount_tendered: parseFloat(amountTendered) || cartTotal,
         customer_name: customerName || 'Walk-in Customer',
@@ -1080,6 +1089,10 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
                             <Plus className="w-3 h-3 text-white" />
                           </button>
                         </div>
+                        {i.product.track_serials && (
+                          <SerialFields productId={i.product.id} count={i.quantity} values={i.serials || []}
+                            onChange={serials => setCart(prev => prev.map(x => x.product.id === i.product.id ? { ...x, serials } : x))} />
+                        )}
                       </div>
                       {/* Subtotal + remove */}
                       <div className="flex flex-col items-end gap-2 flex-shrink-0">
@@ -1547,5 +1560,30 @@ export default function PosTerminal({ standalone = false }: { standalone?: boole
         </div>
       )}
       </div>
+  );
+}
+
+/** One box per unit for a product sold by serial number, suggesting the units in stock. */
+function SerialFields({ productId, count, values, onChange }: { productId: string; count: number; values: string[]; onChange: (v: string[]) => void }) {
+  const [inStock, setInStock] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    api.get('/serials', { params: { product_id: productId, status: 'in_stock' } })
+      .then(r => { if (live) setInStock((r.data.data || []).map((u: { serial: string }) => u.serial)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [productId]);
+  const listId = `serials-${productId}`;
+  const taken = new Set(values.map(v => v.trim()).filter(Boolean));
+  return (
+    <div className="mt-2 space-y-1">
+      <datalist id={listId}>{inStock.filter(s => !taken.has(s)).map(s => <option key={s} value={s} />)}</datalist>
+      {Array.from({ length: count }, (_, n) => (
+        <input key={n} list={listId} value={values[n] || ''} placeholder={count > 1 ? `Serial no. ${n + 1}` : 'Serial no.'}
+          aria-label={`Serial number ${n + 1}`}
+          onChange={e => { const next = [...values]; next[n] = e.target.value; onChange(next); }}
+          className="w-full rounded-md border border-gray-200 px-2 py-1 text-xs font-mono focus:border-[#0D3B6E] focus:outline-none" />
+      ))}
+    </div>
   );
 }

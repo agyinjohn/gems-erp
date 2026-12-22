@@ -41,6 +41,7 @@ export const PAGE_CATALOG: PageDef[] = [
   { href: '/orders',         label: 'Orders / Sales',   group: 'Sales & Stock', legacy: 'orders.view' },
   { href: '/daily-sales',    label: 'Daily Sales',      group: 'Sales & Stock', legacy: 'reports.view' },
   { href: '/inventory',      label: 'Inventory',        group: 'Sales & Stock', legacy: 'inventory.view' },
+  { href: '/batches',        label: 'Batches & serials', group: 'Sales & Stock', legacy: 'inventory.view' },
   { href: '/assets',         label: 'Assets',           group: 'Sales & Stock', legacy: 'inventory.view' },
   { href: '/procurement',    label: 'Procurement',      group: 'Sales & Stock', legacy: 'procurement.view' },
 

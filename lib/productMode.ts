@@ -20,8 +20,8 @@ export const MODE_HOME: Record<ProductMode, string> = {
 /** Merchant app routes allowed in each product bundle (null = all) */
 export const MODE_NAV: Record<ProductMode, string[] | null> = {
   full: null,
-  pos: ['/pos', '/inventory', '/orders', '/payment-logs', '/users', '/branches', '/billing', '/dashboard', '/ess', '/reports', '/insights', '/tasks', '/account', '/notifications'],
-  storefront: ['/store-settings', '/inventory', '/service-catalog', '/orders', '/users', '/branches', '/billing', '/dashboard', '/ess', '/api-docs', '/tasks', '/account', '/notifications'],
+  pos: ['/pos', '/inventory', '/batches', '/orders', '/payment-logs', '/users', '/branches', '/billing', '/dashboard', '/ess', '/reports', '/insights', '/tasks', '/account', '/notifications'],
+  storefront: ['/store-settings', '/inventory', '/batches', '/service-catalog', '/orders', '/users', '/branches', '/billing', '/dashboard', '/ess', '/api-docs', '/tasks', '/account', '/notifications'],
   accounting: ['/accounting', '/quotes', '/receivables', '/petty-cash', '/payment-logs', '/refunds', '/approvals', '/reports', '/users', '/billing', '/dashboard', '/ess', '/tasks', '/account', '/notifications'],
 };
 

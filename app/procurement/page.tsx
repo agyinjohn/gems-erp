@@ -11,6 +11,8 @@ import PoPrintView from '@/components/procurement/PoPrintView';
 import PoConfirmModal, { PoConfirmAction } from '@/components/procurement/PoConfirmModal';
 import { printReport } from '@/lib/reportUtils';
 
+const serialList = (text: string) => String(text || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+
 export default function ProcurementPage() {
   const { user, tenant } = useAuth();
   const role = user?.role || '';
@@ -203,13 +205,20 @@ export default function ProcurementPage() {
     const r = await api.get(`/purchase-orders/${poId(po)}`).catch(() => ({ data: { data: po } }));
     const full = r.data.data;
     setSelected(full);
-    setReceiveItems((full.items || []).map((i: any) => ({
-      ...i,
-      id: i._id || i.id,
-      receive_qty: Math.max(0, (i.quantity_ordered || 0) - (i.quantity_received || 0)),
-      batch_number: '',
-      expiry_date: '',
-    })));
+    setReceiveItems((full.items || []).map((i: any) => {
+      const pid = String(i.product_id?._id || i.product_id?.id || i.product_id || '');
+      const p = products.find((x: { id?: string; _id?: string }) => String(x.id || x._id) === pid);
+      return {
+        ...i,
+        id: i._id || i.id,
+        receive_qty: Math.max(0, (i.quantity_ordered || 0) - (i.quantity_received || 0)),
+        batch_number: '',
+        expiry_date: '',
+        serials: '',
+        track_batches: !!p?.track_batches,
+        track_serials: !!p?.track_serials,
+      };
+    }));
     setModal('receive');
   };
 
@@ -219,6 +228,10 @@ export default function ProcurementPage() {
       toast.error('Enter at least one quantity to receive');
       return;
     }
+    const undated = receiving.find(i => i.track_batches && !i.expiry_date);
+    if (undated) { toast.error(`Enter the expiry date for ${undated.product_name}`); return; }
+    const unnamed = receiving.find(i => i.track_serials && serialList(i.serials).length !== i.receive_qty);
+    if (unnamed) { toast.error(`Enter ${unnamed.receive_qty} serial number${unnamed.receive_qty === 1 ? '' : 's'} for ${unnamed.product_name}`); return; }
     const totalUnits = receiving.reduce((s, i) => s + (i.receive_qty || 0), 0);
     openPoConfirm('receive', selected, [
       { label: 'Lines', value: `${receiving.length} item(s)` },
@@ -236,6 +249,7 @@ export default function ProcurementPage() {
         receive_qty: i.receive_qty,
         batch_number: i.batch_number || '',
         expiry_date: i.expiry_date || null,
+        ...(i.track_serials && { serials: serialList(i.serials) }),
       }));
     await api.post(`/purchase-orders/${poId(selected)}/receive`, { items });
     toast.success('Goods received');
@@ -642,10 +656,17 @@ export default function ProcurementPage() {
                       value={item.batch_number} onChange={e => { const r=[...receiveItems]; r[i]={...r[i],batch_number:e.target.value}; setReceiveItems(r); }} />
                   </div>
                   <div>
-                    <label className="text-xs text-gray-500 mb-1 block">Expiry Date</label>
+                    <label className="text-xs text-gray-500 mb-1 block">Expiry Date{item.track_batches && <span className="text-red-500"> *</span>}</label>
                     <input type="date" className="form-input text-xs py-1.5"
                       value={item.expiry_date} onChange={e => { const r=[...receiveItems]; r[i]={...r[i],expiry_date:e.target.value}; setReceiveItems(r); }} />
                   </div>
+                  {item.track_serials && (
+                    <div className="col-span-2">
+                      <label className="text-xs text-gray-500 mb-1 block">Serial numbers, one per line ({serialList(item.serials).length} of {item.receive_qty})</label>
+                      <textarea rows={3} className="form-input text-xs py-1.5 font-mono"
+                        value={item.serials} onChange={e => { const r=[...receiveItems]; r[i]={...r[i],serials:e.target.value}; setReceiveItems(r); }} />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
