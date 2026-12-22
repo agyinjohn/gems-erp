@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useAuth, type TwoFactorChallenge } from '@/lib/auth';
 import api from '@/lib/api';
 import {
-  Loader2, ArrowRight, ArrowLeft, KeyRound, Package, Mail, Lock,
+  Loader2, ArrowRight, ArrowLeft, KeyRound, Package, Mail, Lock, Check,
   ChevronDown, AlertCircle, CheckCircle2,
 } from 'lucide-react';
 
@@ -115,6 +115,7 @@ export default function LoginPage() {
       : `We sent a 6-digit code by ${sentBy} to ${challenge?.destination || 'you'}. It expires in 10 minutes.`;
 
   const field = 'block w-full h-12 rounded-lg border border-transparent bg-slate-100 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-500 transition-colors focus:border-[#0D3B6E] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0D3B6E]/10';
+  const label = 'mb-1.5 block text-sm font-medium text-slate-700';
   const icon = 'pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500';
   const primary = 'w-full h-12 rounded-lg bg-[#0D3B6E] text-sm font-semibold text-white shadow-sm inline-flex items-center justify-center gap-2 transition-colors hover:bg-[#0a2f59] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0D3B6E]/25 disabled:opacity-60 disabled:cursor-not-allowed';
   const link = 'font-medium text-[#0D3B6E] hover:text-[#0a2f59] hover:underline underline-offset-2';
@@ -128,33 +129,42 @@ export default function LoginPage() {
         <div className="relative isolate overflow-hidden bg-[#0D3B6E] px-7 py-9 text-white lg:overflow-visible lg:bg-transparent lg:px-12 lg:py-0">
           {/* The big disc whose edge makes the curve into the form side */}
           <span aria-hidden className="absolute -z-10 hidden lg:block rounded-full bg-gradient-to-br from-[#1a5294] to-[#0D3B6E]"
-            style={{ width: '128%', aspectRatio: '1', left: '-46%', top: '50%', transform: 'translateY(-50%)' }} />
-          {/* Lower disc, overlapping */}
-          <span aria-hidden className="absolute -z-10 rounded-full bg-gradient-to-br from-[#2563a8] to-[#0a2f59]
-            h-40 w-40 -bottom-16 -right-10 lg:h-auto lg:w-[46%] lg:bottom-[-8%] lg:right-auto lg:left-[22%]"
-            style={{ aspectRatio: '1' }} />
-          {/* Small disc in the top corner */}
-          <span aria-hidden className="absolute -z-10 h-24 w-24 rounded-full bg-[#1a5294] -top-10 -left-8 lg:h-36 lg:w-36 lg:-top-14 lg:-left-14" />
+            style={{ width: '152%', aspectRatio: '1', left: '-66%', top: '50%', transform: 'translateY(-50%)' }} />
+          {/* On the narrow banner only: one quiet disc for depth */}
+          <span aria-hidden className="absolute -z-10 -bottom-20 -right-12 h-40 w-40 rounded-full bg-[#164a86] lg:hidden" />
 
           <div className="relative flex h-full flex-col justify-center lg:max-w-[300px]">
             <Link href="/" aria-label="GEMS home" className="mb-6 inline-flex w-fit items-center gap-2.5 lg:mb-10">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white">
                 <Package className="h-5 w-5 text-[#0D3B6E]" aria-hidden />
               </span>
-              <span className="text-lg font-bold tracking-tight">GEMS</span>
+              <span className="leading-tight">
+                <span className="block text-lg font-bold tracking-tight">GEMS</span>
+                <span className="block text-[11px] text-blue-100/80">GTHINK Enterprise Management</span>
+              </span>
             </Link>
-            <p className="text-3xl font-extrabold uppercase tracking-[0.08em] lg:text-4xl">Welcome</p>
-            <p className="mt-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-100">GTHINK Enterprise Management</p>
-            <p className="mt-4 hidden text-sm leading-relaxed text-blue-100/90 sm:block">
-              Sales, stock, accounts, people and projects in one workspace for your business.
+            <p className="text-2xl font-bold leading-snug tracking-tight lg:text-[30px] lg:leading-tight">
+              Run your whole business from one place.
             </p>
+            <ul className="mt-6 hidden space-y-3 text-sm text-blue-100 sm:block">
+              {[
+                'Sales, stock and accounts kept in step',
+                'Every branch working from the same numbers',
+                'People, payroll and projects alongside',
+              ].map(t => (
+                <li key={t} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white/15">
+                    <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} aria-hidden />
+                  </span>
+                  {t}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
 
         {/* ── The form ── */}
         <div className="relative flex items-center px-7 py-10 sm:px-12 lg:py-14">
-          {/* A small disc tucked into the far corner, like the reference */}
-          <span aria-hidden className="absolute -bottom-12 -right-12 hidden h-32 w-32 rounded-full bg-gradient-to-br from-[#1a5294] to-[#0D3B6E] lg:block" />
 
           <div className="relative mx-auto w-full max-w-[340px]">
             <h1 className="text-[28px] font-bold tracking-tight text-slate-900">
@@ -184,7 +194,7 @@ export default function LoginPage() {
                     <span>{info}</span>
                   </div>
                 )}
-                <label htmlFor="code" className="sr-only">
+                <label htmlFor="code" className={label}>
                   {useRecovery ? 'Recovery code' : challenge.method === 'totp' ? 'Authentication code' : `Code from your ${sentBy}`}
                 </label>
                 <input
@@ -226,25 +236,29 @@ export default function LoginPage() {
 
             {/* First step: email and password */}
             {!challenge && (
-              <form onSubmit={handleSubmit} className="mt-7 space-y-3.5">
-                <div className="relative">
-                  <label htmlFor="email" className="sr-only">Email address</label>
-                  <Mail className={icon} aria-hidden />
-                  <input id="email" type="email" autoComplete="email" required autoFocus
-                    placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} className={field} />
+              <form onSubmit={handleSubmit} className="mt-7 space-y-4">
+                <div>
+                  <label htmlFor="email" className={label}>Email address</label>
+                  <div className="relative">
+                    <Mail className={icon} aria-hidden />
+                    <input id="email" type="email" autoComplete="email" required autoFocus
+                      placeholder="name@company.com" value={email} onChange={e => setEmail(e.target.value)} className={field} />
+                  </div>
                 </div>
-                <div className="relative">
-                  <label htmlFor="password" className="sr-only">Password</label>
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label htmlFor="password" className="text-sm font-medium text-slate-700">Password</label>
+                    <Link href="/forgot-password" className={`text-sm ${link}`}>Forgot password?</Link>
+                  </div>
+                  <div className="relative">
                   <Lock className={icon} aria-hidden />
                   <input id="password" type={showPw ? 'text' : 'password'} autoComplete="current-password" required
-                    placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} className={`${field} pr-16`} />
+                    placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} className={`${field} pr-16`} />
                   <button type="button" onClick={() => setShowPw(v => !v)} aria-label={showPw ? 'Hide password' : 'Show password'}
                     className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0D3B6E] hover:bg-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D3B6E]/30">
                     {showPw ? 'Hide' : 'Show'}
                   </button>
-                </div>
-                <div className="flex justify-end">
-                  <Link href="/forgot-password" className={`text-sm ${link}`}>Forgot password?</Link>
+                  </div>
                 </div>
                 <button type="submit" disabled={loading} className={primary}>
                   {loading ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Signing in…</> : 'Sign in'}
