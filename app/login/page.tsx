@@ -120,23 +120,25 @@ export default function LoginPage() {
   const link = 'font-semibold text-[#0D3B6E] hover:text-[#0a2f59] hover:underline underline-offset-2';
 
   return (
-    <div className="flex min-h-dvh flex-col bg-white px-4">
-      <main className="flex flex-1 flex-col items-center justify-center py-10">
-        <Link href="/" className="mb-8 flex flex-col items-center gap-3 text-center" aria-label="GEMS home">
-          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0D3B6E] shadow-sm">
-            <Package className="h-6 w-6 text-white" aria-hidden />
+    <div className="flex min-h-dvh flex-col bg-white px-5 sm:px-8">
+      <header className="mx-auto flex h-20 w-full max-w-6xl items-center">
+        <Link href="/" className="inline-flex items-center gap-2.5" aria-label="GEMS home">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0D3B6E]">
+            <Package className="h-5 w-5 text-white" aria-hidden />
           </span>
           <span className="leading-tight">
-            <span className="block text-lg font-bold tracking-tight text-slate-900">GEMS</span>
-            <span className="block text-xs text-slate-500">GTHINK Enterprise Management</span>
+            <span className="block text-base font-bold tracking-tight text-slate-900">GEMS</span>
+            <span className="block text-[11px] text-slate-500">GTHINK Enterprise Management</span>
           </span>
         </Link>
+      </header>
 
-        <div className="w-full max-w-[420px] rounded-2xl border border-slate-200 bg-white px-6 py-8 shadow-[0_1px_3px_rgba(15,23,42,0.06),0_8px_24px_rgba(15,23,42,0.06)] sm:px-9 sm:py-10">
-            <h1 className="text-center text-2xl font-bold tracking-tight text-slate-900">
+      <main className="flex flex-1 items-center justify-center py-10">
+        <div className="w-full max-w-sm">
+            <h1 className="text-[28px] font-bold leading-tight tracking-tight text-slate-900">
               {challenge ? 'Enter your code' : 'Sign in to your account'}
             </h1>
-            <p className="mt-2 text-center text-sm text-slate-600">
+            <p className="mt-2 text-[15px] text-slate-600">
               {challenge ? 'One more step to keep your account safe.' : 'Welcome back. Enter your details to continue.'}
             </p>
 
@@ -181,7 +183,7 @@ export default function LoginPage() {
                   {loading ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking…</> : 'Verify and sign in'}
                 </button>
                 {challenge.method !== 'totp' && !useRecovery && (
-                  <p className="text-center text-sm text-slate-600">
+                  <p className="text-sm text-slate-600">
                     Didn&apos;t get it?{' '}
                     <button type="button" onClick={resend} disabled={cooldown > 0}
                       className={`${link} disabled:cursor-default disabled:text-slate-400 disabled:no-underline`}>
@@ -289,20 +291,19 @@ export default function LoginPage() {
             )}
 
             {!challenge && (
-              <p className="mt-8 text-center text-sm text-slate-600">
+              <p className="mt-6 text-sm text-slate-600">
                 New to GEMS?{' '}
                 <Link href="/register" className={link}>Create an account</Link>
               </p>
             )}
+          <p className="mt-10 flex items-center gap-1.5 text-xs text-slate-500">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            Encrypted connection · Two-factor sign-in available
+          </p>
         </div>
-
-        <p className="mt-6 max-w-[420px] text-center text-xs leading-relaxed text-slate-500">
-          <ShieldCheck className="mr-1.5 inline h-3.5 w-3.5 -translate-y-px align-middle" aria-hidden />
-          Encrypted connection. Two-factor sign-in available on every account.
-        </p>
       </main>
 
-      <footer className="mx-auto flex w-full max-w-3xl flex-col items-center gap-2 border-t border-slate-100 py-5 text-xs text-slate-500 sm:flex-row sm:justify-between">
+      <footer className="mx-auto flex w-full max-w-6xl flex-col items-center gap-2 border-t border-slate-100 py-5 text-xs text-slate-500 sm:flex-row sm:justify-between">
         <span>© {new Date().getFullYear()} GTHINK Company Limited</span>
         <span className="flex items-center gap-4">
           <Link href="/privacy" className="hover:text-slate-800">Privacy</Link>
