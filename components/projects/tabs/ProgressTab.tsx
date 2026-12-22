@@ -5,7 +5,7 @@ import { toast } from '@/components/ui';
 import { Plus, Trash2 } from 'lucide-react';
 import type { TabProps } from '@/components/projects/shared';
 import { MILESTONE_STATUS, STATUS_TONE, label } from '@/components/projects/shared';
-import type { Milestone, Task } from '@/components/projects/types';
+import type { Milestone, Task, DependencyIssue } from '@/components/projects/types';
 import TaskWork from '@/components/projects/tasks/TaskWork';
 import { projectPeople } from '@/components/projects/tasks/meta';
 
@@ -24,10 +24,11 @@ interface Props extends TabProps {
   /** Reload just the project and its work, quietly. */
   refreshWork: () => Promise<void>;
   myEmployeeId: string | null;
+  depIssues: DependencyIssue[];
 }
 
 export default function ProgressTab({
-  projectId, project, profile, canManage, canBill = canManage, money, reload, removeIt, milestones, tasks, setTasks, refreshWork, myEmployeeId
+  projectId, project, profile, canManage, canBill = canManage, money, reload, removeIt, milestones, tasks, setTasks, refreshWork, myEmployeeId, depIssues
 }: Props) {
   const term = profile.terms;
   const [msForm, setMsForm] = useState({ name: '', weight: '1', planned_end: '', billable_amount: '' });
@@ -170,6 +171,7 @@ export default function ProgressTab({
         stageWord={term.stage}
         canManage={canManage}
         myEmployeeId={myEmployeeId}
+        depIssues={depIssues}
         removeIt={removeIt}
       />
     </>

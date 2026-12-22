@@ -4,10 +4,11 @@ import { useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import { toast } from '@/components/ui';
 import {
-  Plus, LayoutGrid, List, Search, MessageSquare, Paperclip, CheckSquare, Calendar, GripVertical,
+  Plus, LayoutGrid, List, Search, MessageSquare, Paperclip, CheckSquare, Calendar, GripVertical, ChartGantt, Hourglass, AlertTriangle,
 } from 'lucide-react';
-import type { Milestone, Task, TaskStatus } from '@/components/projects/types';
+import type { Milestone, Task, TaskStatus, DependencyIssue } from '@/components/projects/types';
 import TaskPanel from './TaskPanel';
+import Timeline from './Timeline';
 import {
   STATUSES, STATUS_LABEL, STATUS_DOT, STATUS_BADGE, PRIORITIES, PRIORITY_LABEL, PRIORITY_BADGE,
   assigneeId, dueState, dueText, DUE_TONE, between, type ProjectPerson,
@@ -24,10 +25,12 @@ interface Props {
   /** Lead or manager: may delete tasks and set their weight. */
   canManage: boolean;
   myEmployeeId: string | null;
+  /** Tasks planned to start before something they wait for is due. */
+  depIssues: DependencyIssue[];
   removeIt: (what: string, url: string, name: string) => void;
 }
 
-type View = 'board' | 'list';
+type View = 'board' | 'list' | 'timeline';
 const VIEW_KEY = 'gems_project_task_view';
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -50,11 +53,14 @@ function setTaskInAddress(taskId: string | null) {
  * can add and move tasks; the lead and managers can also delete them.
  */
 export default function TaskWork({
-  projectId, tasks, setTasks, refreshWork, milestones, people, stageWord, canManage, myEmployeeId, removeIt,
+  projectId, tasks, setTasks, refreshWork, milestones, people, stageWord, canManage, myEmployeeId, depIssues, removeIt,
 }: Props) {
   const search = useSearchParams();
   const [view, setViewState] = useState<View>(() => {
-    try { return (window.localStorage.getItem(VIEW_KEY) as View) === 'list' ? 'list' : 'board'; } catch { return 'board'; }
+    try {
+      const v = window.localStorage.getItem(VIEW_KEY);
+      return v === 'list' || v === 'timeline' ? v : 'board';
+    } catch { return 'board'; }
   });
   const setView = (v: View) => { setViewState(v); try { window.localStorage.setItem(VIEW_KEY, v); } catch { /* fine */ } };
   const [openId, setOpenId] = useState<string | null>(() => search.get('task'));
@@ -88,7 +94,8 @@ export default function TaskWork({
   const change = async (task: Task, patch: Partial<Task>) => {
     setTasks(list => list.map(t => (t.id === task.id ? { ...t, ...patch } : t)));
     try {
-      await api.put(`/projects/${projectId}/tasks/${task.id}`, patch);
+      const r = await api.put(`/projects/${projectId}/tasks/${task.id}`, patch);
+      for (const w of r.data.warnings || []) toast.info(w);
       refreshWork();
     } catch (e) {
       toast.error(errText(e, 'Could not move the task'));
@@ -154,7 +161,7 @@ export default function TaskWork({
             {tasks.filter(t => t.status === 'done').length}/{tasks.length} done
           </span>
           <div role="group" aria-label="Show tasks as" className="inline-flex rounded-lg ring-1 ring-gray-200 p-0.5">
-            {([['board', LayoutGrid, 'Board'], ['list', List, 'List']] as const).map(([v, Icon, text]) => (
+            {([['board', LayoutGrid, 'Board'], ['list', List, 'List'], ['timeline', ChartGantt, 'Timeline']] as const).map(([v, Icon, text]) => (
               <button
                 key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md ${view === v ? 'bg-[#0D3B6E] text-white' : 'text-gray-600 hover:bg-gray-50'}`}
@@ -205,8 +212,14 @@ export default function TaskWork({
         )}
       </div>
 
+      {depIssues.length > 0 && (
+        <Clashes issues={depIssues} projectId={projectId} refreshWork={refreshWork} onOpen={open} />
+      )}
+
       {tasks.length === 0 ? (
         <p className="text-sm text-gray-400 mb-4">No tasks yet. Add the first below.</p>
+      ) : view === 'timeline' ? (
+        <Timeline tasks={filtered} milestones={milestones} issues={depIssues} stageWord={stageWord} onOpen={open} />
       ) : view === 'board' ? (
         <div className="flex gap-3 overflow-x-auto pb-2 mb-4 -mx-1 px-1" aria-label="Task board">
           {STATUSES.filter(s => !(hideDone && s === 'done')).map(status => {
@@ -245,7 +258,9 @@ export default function TaskWork({
                       className={`relative ${dragId === t.id ? 'opacity-40' : ''}`}
                     >
                       {over && dropAt?.beforeId === t.id && dragId !== t.id && <div className="absolute -top-1.5 left-0 right-0 h-0.5 bg-[#0D3B6E] rounded" />}
-                      <TaskCard t={t} stage={stageName(t.milestone_id)} onOpen={() => open(t.id)} />
+                      <TaskCard t={t} stage={stageName(t.milestone_id)} onOpen={() => open(t.id)}
+                        waitingOn={(t.depends_on || []).map(id => tasks.find(x => x.id === String(id))).filter((x): x is Task => !!x && x.status !== 'done').map(x => x.name)}
+                        early={depIssues.some(i => i.task_id === t.id)} />
                     </li>
                   ))}
                 </ul>
@@ -318,6 +333,7 @@ export default function TaskWork({
           initial={openTask}
           people={people}
           milestones={milestones}
+          allTasks={tasks}
           stageWord={stageWord}
           canDelete={canManage}
           canWeigh={canManage}
@@ -331,7 +347,7 @@ export default function TaskWork({
   );
 }
 
-function TaskCard({ t, stage, onOpen }: { t: Task; stage?: string; onOpen: () => void }) {
+function TaskCard({ t, stage, onOpen, waitingOn, early }: { t: Task; stage?: string; onOpen: () => void; waitingOn: string[]; early: boolean }) {
   const due = dueState(t);
   const checks = t.checklist || [];
   const pri = t.priority || 'normal';
@@ -352,6 +368,12 @@ function TaskCard({ t, stage, onOpen }: { t: Task; stage?: string; onOpen: () =>
         </div>
       )}
       {stage && <p className="text-[11px] text-gray-400 mt-1 truncate">{stage}</p>}
+      {waitingOn.length > 0 && t.status !== 'done' && (
+        <p className={`text-[11px] mt-1 inline-flex items-center gap-1 ${early ? 'text-red-600 font-semibold' : 'text-gray-500'}`}>
+          <Hourglass className="w-3 h-3 flex-shrink-0" />
+          <span className="truncate">Waits for {waitingOn.join(', ')}</span>
+        </p>
+      )}
       <div className="flex items-center gap-2.5 mt-2 text-[11px] text-gray-500">
         {t.due_date && (
           <span className={`inline-flex items-center gap-1 ${due ? DUE_TONE[due] : ''}`}><Calendar className="w-3 h-3" />{dueText(t).replace(/^Due /, '')}</span>
@@ -413,3 +435,56 @@ function ListView({ tasks, stageName, stageWord, onOpen, onStatus }: {
   );
 }
 
+
+/**
+ * Work planned to start before what it waits for is due, and a way to push
+ * the waiting tasks back. Grouped by the task being waited for, since that is
+ * the one whose dates moved.
+ */
+function Clashes({ issues, projectId, refreshWork, onOpen }: {
+  issues: DependencyIssue[]; projectId: string; refreshWork: () => Promise<void>; onOpen: (id: string) => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const groups = [...new Set(issues.map(i => i.waits_for_id))].map(id => ({
+    id, name: issues.find(i => i.waits_for_id === id)!.waits_for_name, list: issues.filter(i => i.waits_for_id === id),
+  }));
+  const pushBack = async (id: string) => {
+    setBusy(id);
+    try {
+      const r = await api.post(`/projects/${projectId}/tasks/${id}/push-back-waiting`);
+      const n = r.data.data.moved.length;
+      toast.success(n ? `Moved ${n} task${n === 1 ? '' : 's'} later` : 'Nothing needed moving');
+      await refreshWork();
+    } catch (e) {
+      toast.error(errText(e, 'Could not move the tasks'));
+    } finally { setBusy(null); }
+  };
+  return (
+    <div role="status" className="mb-4 rounded-xl bg-red-50 ring-1 ring-red-100 px-4 py-3">
+      <p className="text-sm font-semibold text-red-800 flex items-center gap-1.5">
+        <AlertTriangle className="w-4 h-4" />
+        {issues.length} task{issues.length === 1 ? ' is' : 's are'} planned to start before what {issues.length === 1 ? 'it waits' : 'they wait'} for is due
+      </p>
+      <ul className="mt-2 space-y-2">
+        {groups.map(g => (
+          <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-red-900">
+            <span className="flex-1 min-w-[12rem]">
+              {g.list.map((i, n) => (
+                <span key={i.task_id}>
+                  {n > 0 && ', '}
+                  <button type="button" className="font-medium underline-offset-2 hover:underline" onClick={() => onOpen(i.task_id)}>{i.task_name}</button>
+                  {' '}<span className="text-red-700">({i.days_short} day{i.days_short === 1 ? '' : 's'} early)</span>
+                </span>
+              ))}
+              {' '}waiting for{' '}
+              <button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => onOpen(g.id)}>{g.name}</button>
+            </span>
+            <button type="button" className="btn-secondary !py-1 text-xs" disabled={busy === g.id} onClick={() => pushBack(g.id)}>
+              {busy === g.id ? 'Moving…' : 'Push them back'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

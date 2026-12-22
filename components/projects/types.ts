@@ -19,8 +19,14 @@ export interface Task {
   start_date?: string | null; due_date?: string | null; completed_at?: string | null;
   estimate_hours?: number | null; labels?: string[]; checklist?: ChecklistItem[];
   position?: number;
+  /** Tasks that must finish before this one can start. */
+  depends_on?: string[];
   assignee_id?: { _id?: string; id?: string; name: string } | null;
   comment_count?: number; file_count?: number;
+}
+/** A task planned to start before something it waits for is due. */
+export interface DependencyIssue {
+  task_id: string; task_name: string; waits_for_id: string; waits_for_name: string; days_short: number;
 }
 export interface TaskActivity {
   id: string; kind: 'comment' | 'change'; body?: string;

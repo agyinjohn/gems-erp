@@ -19,6 +19,7 @@ import type {
   Milestone, Task, Variation, Financials, BillingPosition, ProjectInvoice,
   BillableMilestone, Schedule, BaselineRow, CashFlow, EotClaim, EotPosition,
   DiaryEntry, DiarySummary, ProjectDoc,
+  DependencyIssue,
 } from '@/components/projects/types';
 
 import ProgressTab from '@/components/projects/tabs/ProgressTab';
@@ -52,6 +53,7 @@ export default function ProjectDetailPage() {
   const [project, setProject] = useState<any>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [depIssues, setDepIssues] = useState<DependencyIssue[]>([]);
   const [variations, setVariations] = useState<Variation[]>([]);
   const [fin, setFin] = useState<Financials | null>(null);
   const [billing, setBilling] = useState<{ position: BillingPosition | null; invoices: ProjectInvoice[]; billable_milestones: BillableMilestone[] } | null>(null);
@@ -90,6 +92,7 @@ export default function ProjectDetailPage() {
       setProject(d.project);
       setMilestones(d.milestones || []);
       setTasks(d.tasks || []);
+      setDepIssues(d.dependency_issues || []);
       setVariations(d.variations || []);
       setFin(d.financials);
       setViewer(d.viewer || { is_staff: false, is_lead: false });
@@ -142,6 +145,7 @@ export default function ProjectDetailPage() {
       setProject(d.project);
       setMilestones(d.milestones || []);
       setTasks(d.tasks || []);
+      setDepIssues(d.dependency_issues || []);
       setFin(d.financials);
       setViewer(d.viewer || { is_staff: false, is_lead: false });
     } catch (e) {
@@ -474,7 +478,7 @@ export default function ProjectDetailPage() {
           <OverviewTab project={project} milestones={milestones} tasks={tasks} reportStatus={reportStatus}
             isLead={viewer.is_lead} stageWord={term.stage} stagesWord={term.stages} onGo={setTab} />
         )}
-        {openTab === 'progress'  && <ProgressTab  {...tabProps} canManage={canManage || viewer.is_lead} canBill={canManage} milestones={milestones} tasks={tasks} setTasks={setTasks} refreshWork={refreshWork} myEmployeeId={viewer.employee_id || null} />}
+        {openTab === 'progress'  && <ProgressTab  {...tabProps} canManage={canManage || viewer.is_lead} canBill={canManage} milestones={milestones} tasks={tasks} setTasks={setTasks} depIssues={depIssues} refreshWork={refreshWork} myEmployeeId={viewer.employee_id || null} />}
         {openTab === 'programme' && <ProgrammeTab {...tabProps} schedule={schedule} baselines={baselines} />}
         {openTab === 'claims'    && <ClaimsTab    {...tabProps} eot={eot} />}
         {openTab === 'money'     && <MoneyTab     {...tabProps} fin={fin} variations={variations} />}

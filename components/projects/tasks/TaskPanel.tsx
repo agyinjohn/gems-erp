@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '@/lib/api';
 import { toast } from '@/components/ui';
 import {
-  X, Trash2, Paperclip, Send, CheckSquare, Square, Plus, History, MessageSquare, FileText, Loader2, Pencil,
+  X, Trash2, Paperclip, Send, CheckSquare, Square, Plus, History, MessageSquare, FileText, Loader2, Pencil, Hourglass,
 } from 'lucide-react';
 import type { Milestone, Task, TaskActivity, ProjectDoc, ChecklistItem } from '@/components/projects/types';
 import {
-  STATUSES, STATUS_LABEL, PRIORITIES, PRIORITY_LABEL, assigneeId, dayKey, dueState, DUE_TONE, type ProjectPerson,
+  STATUSES, STATUS_LABEL, STATUS_DOT, PRIORITIES, PRIORITY_LABEL, assigneeId, dayKey, dueState, DUE_TONE, shortDay, type ProjectPerson,
 } from './meta';
 
 interface Props {
@@ -17,6 +17,8 @@ interface Props {
   initial?: Task;
   people: ProjectPerson[];
   milestones: Milestone[];
+  /** Every task on the project, to pick what this one waits for. */
+  allTasks: Task[];
   stageWord: string;
   canDelete: boolean;
   /** Whether weight (how much the task counts toward its stage) can be set. */
@@ -31,7 +33,7 @@ interface Props {
 
 const FIELD_LABEL: Record<string, string> = {
   status: 'status', priority: 'priority', assignee: 'assignee', due_date: 'due date', start_date: 'start date',
-  estimate_hours: 'estimate', stage: 'stage', name: 'name',
+  estimate_hours: 'estimate', stage: 'stage', name: 'name', waits_for: 'what it waits for',
 };
 const when = (d: string) => new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const errText = (e: unknown, fallback: string) =>
@@ -45,7 +47,7 @@ const errText = (e: unknown, fallback: string) =>
  * share one timeline, oldest first, the way a conversation reads.
  */
 export default function TaskPanel({
-  projectId, taskId, initial, people, milestones, stageWord, canDelete, canWeigh,
+  projectId, taskId, initial, people, milestones, allTasks, stageWord, canDelete, canWeigh,
   onClose, onSaved, onDelete, onCounts,
 }: Props) {
   const [task, setTask] = useState<Task | null>(initial || null);
@@ -102,6 +104,11 @@ export default function TaskPanel({
       };
       setTask(saved);
       onSaved(saved);
+      for (const w of r.data.warnings || []) toast.info(w);
+      const knock = r.data.knock_on || [];
+      if (knock.length) {
+        toast.info(`${knock.length} task${knock.length === 1 ? ' waiting for this now starts' : 's waiting for this now start'} too early. See the note above the tasks.`);
+      }
       reloadActivity();
     } catch (e) {
       toast.error(errText(e, 'Could not save'));
@@ -272,6 +279,9 @@ export default function TaskPanel({
             </div>
           </section>
 
+          {/* Dependencies */}
+          <Dependencies task={task} allTasks={allTasks} onChange={ids => save({ depends_on: ids })} />
+
           {/* Description */}
           <section>
             <label htmlFor="t-desc" className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 block">Description</label>
@@ -410,7 +420,9 @@ function ActivityRow({ a, people, base, canModerate, onChanged }: {
   if (a.kind === 'change') {
     const parts = (a.changes || []).map(c => (c.field === 'created'
       ? 'created this task'
-      : `changed ${FIELD_LABEL[c.field] || c.field} from ${c.from} to ${c.to}`));
+      : c.field === 'pushed_back'
+        ? `moved it ${c.to} later because ${c.from} moved`
+        : `changed ${FIELD_LABEL[c.field] || c.field} from ${c.from} to ${c.to}`));
     return (
       <li className="flex items-start gap-2 text-xs text-gray-500">
         <History className="w-3.5 h-3.5 mt-0.5 text-gray-300 flex-shrink-0" />
@@ -569,5 +581,61 @@ function CommentBox({ base, people, onPosted }: {
       </div>
       <p className="text-[11px] text-gray-400 mt-1">Ctrl + Enter to send</p>
     </div>
+  );
+}
+
+/**
+ * What this task waits for (must be finished first) and what waits for it.
+ * The server refuses a circle, so the picker doesn't need to prevent one.
+ */
+function Dependencies({ task, allTasks, onChange }: {
+  task: Task; allTasks: Task[]; onChange: (ids: string[]) => void;
+}) {
+  const ids = (task.depends_on || []).map(String);
+  const waitsFor = ids.map(id => allTasks.find(t => t.id === id)).filter((t): t is Task => !!t);
+  const holdsUp = allTasks.filter(t => (t.depends_on || []).map(String).includes(task.id));
+  const choices = allTasks.filter(t => t.id !== task.id && !ids.includes(t.id));
+  const open = waitsFor.filter(t => t.status !== 'done');
+
+  return (
+    <section aria-labelledby="t-deps-h">
+      <h3 id="t-deps-h" className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Waits for</h3>
+      {open.length > 0 && task.status !== 'done' && (
+        <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5 mb-2 flex items-center gap-1.5">
+          <Hourglass className="w-3.5 h-3.5 flex-shrink-0" />
+          Can&apos;t really start until {open.map(t => t.name).join(', ')} {open.length === 1 ? 'is' : 'are'} done.
+        </p>
+      )}
+      {waitsFor.length > 0 && (
+        <ul className="space-y-1 mb-2">
+          {waitsFor.map(t => (
+            <li key={t.id} className="flex items-center gap-2 text-sm rounded-lg px-1 py-0.5 hover:bg-gray-50">
+              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${STATUS_DOT[t.status]}`} aria-hidden />
+              <span className={`flex-1 truncate ${t.status === 'done' ? 'text-gray-400 line-through' : 'text-gray-700'}`}>{t.name}</span>
+              {t.due_date && <span className="text-xs text-gray-400">due {shortDay(t.due_date)}</span>}
+              <button type="button" aria-label={`Stop waiting for ${t.name}`} onClick={() => onChange(ids.filter(x => x !== t.id))} className="p-1 text-gray-300 hover:text-red-500">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {choices.length > 0 && (
+        <select
+          aria-label="Add a task this waits for"
+          className="form-input !py-1.5 text-sm"
+          value=""
+          onChange={e => { if (e.target.value) onChange([...ids, e.target.value]); }}
+        >
+          <option value="">+ Must wait for…</option>
+          {choices.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      )}
+      {holdsUp.length > 0 && (
+        <p className="text-xs text-gray-500 mt-2">
+          <span className="font-semibold text-gray-600">Holds up:</span> {holdsUp.map(t => t.name).join(', ')}
+        </p>
+      )}
+    </section>
   );
 }
