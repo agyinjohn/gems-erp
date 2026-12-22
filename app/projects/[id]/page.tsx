@@ -4,12 +4,12 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AppLayout from '@/components/layout/AppLayout';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { toast, ConfirmDialog } from '@/components/ui';
+import { toast, ConfirmDialog, Modal } from '@/components/ui';
 import { loadProjectTypes, profileFor, FALLBACK, type ProjectTypeProfile } from '@/lib/projectTypes';
 import EditProjectDialog from '@/components/projects/EditProjectDialog';
 import {
   RefreshCw, ArrowLeft, AlertTriangle, TrendingUp, TrendingDown,
-  MapPin, Calendar, User, FileText, Pencil, Trash2, Link2, Copy,
+  MapPin, Calendar, User, FileText, Pencil, Trash2, Link2, Copy, LayoutTemplate,
 } from 'lucide-react';
 
 import {
@@ -19,6 +19,7 @@ import type {
   Milestone, Task, Variation, Financials, BillingPosition, ProjectInvoice,
   BillableMilestone, Schedule, BaselineRow, CashFlow, EotClaim, EotPosition,
   DiaryEntry, DiarySummary, ProjectDoc,
+  DependencyIssue,
 } from '@/components/projects/types';
 
 import ProgressTab from '@/components/projects/tabs/ProgressTab';
@@ -27,13 +28,16 @@ import ClaimsTab from '@/components/projects/tabs/ClaimsTab';
 import MoneyTab from '@/components/projects/tabs/MoneyTab';
 import CashflowTab from '@/components/projects/tabs/CashflowTab';
 import BillingTab from '@/components/projects/tabs/BillingTab';
+import type { HoursBillingData } from '@/components/projects/HoursBilling';
 import SiteTab from '@/components/projects/tabs/SiteTab';
 import ProjectNotesTab from '@/components/projects/tabs/ProjectNotesTab';
 import ReportsTab from '@/components/projects/tabs/ReportsTab';
 import OverviewTab from '@/components/projects/tabs/OverviewTab';
+import RisksTab from '@/components/projects/tabs/RisksTab';
+import RequestsTab from '@/components/projects/tabs/RequestsTab';
 import { HEALTH, dueText, type ReportStatus } from '@/components/projects/reporting';
 
-type TabKey = 'overview' | 'progress' | 'programme' | 'claims' | 'money' | 'cashflow' | 'billing' | 'site' | 'notes' | 'reports';
+type TabKey = 'overview' | 'progress' | 'programme' | 'claims' | 'money' | 'cashflow' | 'billing' | 'site' | 'notes' | 'reports' | 'risks' | 'requests';
 
 /**
  * The project detail page.
@@ -52,9 +56,10 @@ export default function ProjectDetailPage() {
   const [project, setProject] = useState<any>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [depIssues, setDepIssues] = useState<DependencyIssue[]>([]);
   const [variations, setVariations] = useState<Variation[]>([]);
   const [fin, setFin] = useState<Financials | null>(null);
-  const [billing, setBilling] = useState<{ position: BillingPosition | null; invoices: ProjectInvoice[]; billable_milestones: BillableMilestone[] } | null>(null);
+  const [billing, setBilling] = useState<({ position: BillingPosition | null; invoices: ProjectInvoice[]; billable_milestones: BillableMilestone[] } & Partial<HoursBillingData>) | null>(null);
   const [schedule, setSchedule] = useState<Schedule | null>(null);
   const [baselines, setBaselines] = useState<BaselineRow[]>([]);
   const [cash, setCash] = useState<CashFlow | null>(null);
@@ -66,15 +71,36 @@ export default function ProjectDetailPage() {
   const [loaded, setLoaded] = useState(false);
   const search = useSearchParams();
   // Links such as /projects/x?tab=reports&write=1 land on the right tab (and form).
-  const TAB_KEYS: TabKey[] = ['overview', 'progress', 'reports', 'money', 'billing', 'site', 'notes', 'programme', 'claims', 'cashflow'];
+  const TAB_KEYS: TabKey[] = ['overview', 'progress', 'reports', 'risks', 'requests', 'money', 'billing', 'site', 'notes', 'programme', 'claims', 'cashflow'];
   const [tab, setTab] = useState<TabKey>(() => {
     const t = search.get('tab') as TabKey | null;
     return t && TAB_KEYS.includes(t) ? t : 'overview';
   });
   const autoWrite = search.get('write') === '1';
-  const [viewer, setViewer] = useState<{ is_staff: boolean; is_lead: boolean }>({ is_staff: false, is_lead: false });
+  const [viewer, setViewer] = useState<{ is_staff: boolean; is_lead: boolean; employee_id?: string | null }>({ is_staff: false, is_lead: false });
   const [reportStatus, setReportStatus] = useState<ReportStatus | null>(null);
   const [typeProfiles, setTypeProfiles] = useState<ProjectTypeProfile[]>([FALLBACK]);
+  const [savingTpl, setSavingTpl] = useState(false);
+  // How many client requests are waiting, for the tab's label.
+  const [newRequests, setNewRequests] = useState(0);
+  useEffect(() => {
+    let live = true;
+    api.get(`/projects/${id}/client-requests`).then(r => { if (live) setNewRequests(r.data.counts?.new || 0); }).catch(() => {});
+    return () => { live = false; };
+  }, [id, tab]);
+  const [tplName, setTplName] = useState('');
+  const [tplBusy, setTplBusy] = useState(false);
+  const saveTemplate = async () => {
+    if (!tplName.trim()) return toast.error('Name the template');
+    setTplBusy(true);
+    try {
+      const r = (await api.post('/project-templates', { project_id: id, name: tplName.trim() })).data.data;
+      toast.success(`Saved ${r.name}: ${r.stages} stage${r.stages === 1 ? '' : 's'}, ${r.tasks} task${r.tasks === 1 ? '' : 's'}`);
+      setSavingTpl(false);
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not save the template');
+    } finally { setTplBusy(false); }
+  };
   const [confirm, setConfirm] = useState<{ title: string; message: string; danger?: boolean; run: () => void } | null>(null);
   const [editing, setEditing] = useState(false);
   const [clientLink, setClientLink] = useState<string | null>(null);
@@ -90,6 +116,7 @@ export default function ProjectDetailPage() {
       setProject(d.project);
       setMilestones(d.milestones || []);
       setTasks(d.tasks || []);
+      setDepIssues(d.dependency_issues || []);
       setVariations(d.variations || []);
       setFin(d.financials);
       setViewer(d.viewer || { is_staff: false, is_lead: false });
@@ -133,6 +160,22 @@ export default function ProjectDetailPage() {
 
 
   useEffect(() => { if (id && id !== 'undefined') load(); }, [load, id]);
+
+  // Just the project and its work, for task changes: the stages and progress
+  // move with them, but billing, the diary and documents don't.
+  const refreshWork = useCallback(async () => {
+    try {
+      const d = (await api.get(`/projects/${id}`)).data.data;
+      setProject(d.project);
+      setMilestones(d.milestones || []);
+      setTasks(d.tasks || []);
+      setDepIssues(d.dependency_issues || []);
+      setFin(d.financials);
+      setViewer(d.viewer || { is_staff: false, is_lead: false });
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not refresh the project');
+    }
+  }, [id]);
   useEffect(() => { loadProjectTypes().then(setTypeProfiles); }, []);
 
   // Capabilities arrive after the first paint, so the open tab can turn out not
@@ -210,7 +253,9 @@ export default function ProjectDetailPage() {
     },
   });
 
-  if (loading || !loaded) {
+  // Only the first load shows the placeholder. A refresh keeps the page up, so
+  // an open task or a board mid-drag isn't torn down under the person using it.
+  if (!loaded) {
     return (
       <AppLayout title="Project" subtitle="Loading…">
         <div className="space-y-4">
@@ -277,6 +322,12 @@ export default function ProjectDetailPage() {
               <button type="button" onClick={shareWithClient} className="btn-secondary">
                 <Link2 className="w-4 h-4" />
                 <span className="hidden sm:inline">Client link</span>
+              </button>
+            )}
+            {canManage && (
+              <button type="button" onClick={() => { setTplName(project?.name ? `${project.name} template` : ''); setSavingTpl(true); }} className="btn-secondary">
+                <LayoutTemplate className="w-4 h-4" />
+                <span className="hidden sm:inline">Save as template</span>
               </button>
             )}
             {canManage && (
@@ -432,6 +483,8 @@ export default function ProjectDetailPage() {
             { key: 'overview',  label: 'Overview',   show: true },
             { key: 'progress',  label: `${term.stages} & tasks`, show: true },
             { key: 'reports',   label: reportStatus?.overdue ? 'Reports •' : 'Reports', show: true },
+            { key: 'risks',     label: 'Risks',      show: true },
+            { key: 'requests',  label: newRequests ? `Client requests (${newRequests})` : 'Client requests', show: true },
             { key: 'money',     label: 'Budget',     show: canManage },
             { key: 'billing',   label: 'Billing',    show: canManage },
             { key: 'site',      label: term.site_tab, show: true },
@@ -457,7 +510,7 @@ export default function ProjectDetailPage() {
           <OverviewTab project={project} milestones={milestones} tasks={tasks} reportStatus={reportStatus}
             isLead={viewer.is_lead} stageWord={term.stage} stagesWord={term.stages} onGo={setTab} />
         )}
-        {openTab === 'progress'  && <ProgressTab  {...tabProps} canManage={canManage || viewer.is_lead} canBill={canManage} milestones={milestones} tasks={tasks} />}
+        {openTab === 'progress'  && <ProgressTab  {...tabProps} canManage={canManage || viewer.is_lead} canBill={canManage} milestones={milestones} tasks={tasks} setTasks={setTasks} depIssues={depIssues} refreshWork={refreshWork} myEmployeeId={viewer.employee_id || null} />}
         {openTab === 'programme' && <ProgrammeTab {...tabProps} schedule={schedule} baselines={baselines} />}
         {openTab === 'claims'    && <ClaimsTab    {...tabProps} eot={eot} />}
         {openTab === 'money'     && <MoneyTab     {...tabProps} fin={fin} variations={variations} />}
@@ -465,7 +518,19 @@ export default function ProjectDetailPage() {
         {openTab === 'billing'   && <BillingTab   {...tabProps} billing={billing} />}
         {openTab === 'site'      && <SiteTab      {...tabProps} diary={diary} docs={docs} />}
         {openTab === 'reports'   && <ReportsTab projectId={id} project={project} canManage={canManage} autoWrite={autoWrite} />}
+        {openTab === 'requests'  && <RequestsTab projectId={id} project={project} milestones={milestones} canDecide={canManage || viewer.is_lead} onTaskMade={refreshWork} onNewCount={setNewRequests} />}
+        {openTab === 'risks'     && <RisksTab projectId={id} project={project} canDelete={canManage || viewer.is_lead} />}
         {openTab === 'notes'     && <ProjectNotesTab projectId={id} canManage={canManage} />}
+
+        <Modal open={savingTpl} onClose={() => setSavingTpl(false)} title="Save as template" size="sm">
+          <p className="text-sm text-gray-600 mb-3">Keeps this project&apos;s {term.stages.toLowerCase()} and tasks, with their timing, estimates and checklists, to start new projects from. People, hours and money are not copied.</p>
+          <label htmlFor="tpl-name" className="form-label">Template name</label>
+          <input id="tpl-name" className="form-input" maxLength={120} value={tplName} onChange={e => setTplName(e.target.value)} />
+          <div className="flex justify-end gap-2 mt-4">
+            <button type="button" className="btn-secondary" onClick={() => setSavingTpl(false)}>Cancel</button>
+            <button type="button" className="btn-primary" onClick={saveTemplate} disabled={tplBusy}>{tplBusy ? 'Saving…' : 'Save template'}</button>
+          </div>
+        </Modal>
 
         {clientLink && (
           <div className="flex items-start gap-2.5 bg-blue-50 text-blue-900 rounded-xl px-4 py-3 text-sm flex-wrap">

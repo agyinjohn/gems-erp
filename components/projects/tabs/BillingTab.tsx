@@ -8,6 +8,7 @@ import PaymentCertificate, { type Certificate } from '@/components/projects/Paym
 import type { TabProps } from '@/components/projects/shared';
 import { label, article } from '@/components/projects/shared';
 import type { BillingPosition, ProjectInvoice, BillableMilestone } from '@/components/projects/types';
+import HoursBilling, { type HoursBillingData } from '@/components/projects/HoursBilling';
 
 /**
  * Raising applications and getting paid.
@@ -17,7 +18,7 @@ import type { BillingPosition, ProjectInvoice, BillableMilestone } from '@/compo
  * means a later revaluation corrects itself instead of compounding.
  */
 interface Props extends TabProps {
-  billing: { position: BillingPosition | null; invoices: ProjectInvoice[]; billable_milestones: BillableMilestone[] } | null;
+  billing: ({ position: BillingPosition | null; invoices: ProjectInvoice[]; billable_milestones: BillableMilestone[] } & Partial<HoursBillingData>) | null;
 }
 
 export default function BillingTab({
@@ -136,8 +137,13 @@ export default function BillingTab({
         </div>
       )}
 
-      {/* Raise application */}
-      {canManage && (
+      {canManage && billing?.billing_mode && (
+        <HoursBilling key={`${billing.billing_mode}|${billing.retainer?.active}`} projectId={projectId} project={project}
+          data={billing as HoursBillingData} money={money} reload={reload} />
+      )}
+
+      {/* Raise application: stage billing. By-the-hour and retainers bill above. */}
+      {canManage && (billing?.billing_mode || 'stages') === 'stages' && (
         <div className="card">
           <div className="mb-4">
             <h2 className="font-bold text-gray-900">Raise {article(term.application)} {term.application.toLowerCase()}</h2>

@@ -14,6 +14,7 @@ import WeekStrip from '@/components/tasks/WeekStrip';
 import ProgressRing from '@/components/tasks/ProgressRing';
 import AssignTaskModal, { type TaskForm } from '@/components/tasks/AssignTaskModal';
 import ReportsDue from '@/components/tasks/ReportsDue';
+import ProjectWork from '@/components/tasks/ProjectWork';
 import TodosPanel from '@/components/tasks/TodosPanel';
 import {
   type Task, type Status, type Person, type Tally,
@@ -250,6 +251,7 @@ function TasksView({ initialTab }: { initialTab: Tab }) {
             </div>
 
             <ReportsDue />
+            <ProjectWork />
 
             {/* Status filter */}
             {linked && counts.all > 0 && (

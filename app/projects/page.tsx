@@ -7,6 +7,7 @@ import { loadProjectTypes, FALLBACK, type ProjectTypeProfile } from '@/lib/proje
 import { toast } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import LeadSelect from '@/components/projects/LeadSelect';
+import ProjectsNav from '@/components/projects/ProjectsNav';
 import { FREQUENCY, HEALTH, dueText, type Frequency, type ReportStatus } from '@/components/projects/reporting';
 import {
   Plus, RefreshCw, Briefcase, AlertTriangle, Search,
@@ -50,7 +51,10 @@ const EMPTY_FORM = {
   name: '', customer_id: '', project_type: 'construction',
   contract_value: '', retention_pct: '', payment_terms_days: '30',
   start_date: '', planned_end_date: '', site_address: '', description: '', manager_id: '', report_frequency: 'weekly',
+  template_id: '',
 };
+
+interface Template { id: string; name: string; description: string; project_type: string; stages: number; tasks: number; length_days: number | null }
 
 export default function ProjectsPage() {
   const { user } = useAuth();
@@ -65,6 +69,7 @@ export default function ProjectsPage() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [changingStatus, setChangingStatus] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]);
 
   const updateStatus = async (projectId: string, newStatus: string) => {
     setChangingStatus(projectId);
@@ -102,6 +107,11 @@ export default function ProjectsPage() {
     api.get('/customers').then(r => setCustomers(r.data.data || [])).catch(() => {});
     loadProjectTypes().then(setTypeProfiles);
   }, []);
+  useEffect(() => {
+    if (!canManage) return;
+    api.get('/project-templates').then(r => setTemplates(r.data.data || [])).catch(() => {});
+  }, [canManage]);
+  const chosenTemplate = templates.find(t => t.id === form.template_id);
 
   const typeHasRetention =
     typeProfiles.find(t => t.key === form.project_type)?.capabilities.retention !== false;
@@ -122,8 +132,10 @@ export default function ProjectsPage() {
         manager_id: form.manager_id || undefined,
         start_date: form.start_date || undefined,
         planned_end_date: form.planned_end_date || undefined,
+        template_id: form.template_id || undefined,
       });
-      toast.success(`${r.data.data.code} created`);
+      const made = r.data.data.from_template as { stages: number; tasks: number } | null;
+      toast.success(made ? `${r.data.data.code} created with ${made.stages} stage${made.stages === 1 ? '' : 's'} and ${made.tasks} task${made.tasks === 1 ? '' : 's'}` : `${r.data.data.code} created`);
       setShowAdd(false);
       setForm(EMPTY_FORM);
       await load();
@@ -147,6 +159,7 @@ export default function ProjectsPage() {
       allowedRoles={['platform_admin', 'business_owner', 'branch_manager', 'accountant', 'sales_staff', 'warehouse_staff', 'hr_manager', 'procurement_officer', 'employee', 'custom']}
     >
       <div className="space-y-5">
+        <ProjectsNav canManage={canManage} />
 
         {/* Summary strip */}
         <div className={`grid grid-cols-2 gap-3 ${canManage ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
@@ -211,6 +224,25 @@ export default function ProjectsPage() {
                 </button>
               </div>
               <div className="px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {templates.length > 0 && (
+                  <div className="sm:col-span-2">
+                    <label htmlFor="np-template" className="form-label">Start from a template</label>
+                    <select id="np-template" className="form-input" value={form.template_id}
+                      onChange={e => {
+                        const t = templates.find(x => x.id === e.target.value);
+                        setForm(f => ({ ...f, template_id: e.target.value, ...(t ? { project_type: t.project_type } : {}) }));
+                      }}>
+                      <option value="">Blank project</option>
+                      {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                    {chosenTemplate && (
+                      <p className="form-hint">
+                        Adds {chosenTemplate.stages} stage{chosenTemplate.stages === 1 ? '' : 's'} and {chosenTemplate.tasks} task{chosenTemplate.tasks === 1 ? '' : 's'}, dated from the start date
+                        {chosenTemplate.length_days != null && !form.planned_end_date ? `, finishing ${chosenTemplate.length_days} days later` : ''}. Tasks start unassigned.
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="sm:col-span-2">
                   <label className="form-label">Kind of work *</label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
