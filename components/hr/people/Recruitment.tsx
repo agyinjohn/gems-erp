@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Briefcase, Plus, Link2, Copy, Paperclip, Pencil, UserPlus, Users } from 'lucide-react';
-import { Modal, EmptyState, Spinner, toast } from '@/components/ui';
+import { Briefcase, Plus, Link2, Copy, Paperclip, Pencil, UserPlus, Users, Trash2 } from 'lucide-react';
+import { Modal, EmptyState, Spinner, ConfirmDialog, toast } from '@/components/ui';
 import StarRating from '@/components/hr/StarRating';
 import api from '@/lib/api';
 import { readDoc, openFile, errorText, day, isoDay, EMPLOYMENT, type FileData } from '@/lib/people';
@@ -89,7 +89,8 @@ export default function Recruitment() {
               </li>
             ))}
           </ul>
-          {current && <Pipeline key={current.id} job={current} onEdit={() => setEditing(current)} onChanged={() => setReload(n => n + 1)} />}
+          {current && <Pipeline key={current.id} job={current} onEdit={() => setEditing(current)} onChanged={() => setReload(n => n + 1)}
+            onDeleted={() => { setPicked(''); setReload(n => n + 1); }} />}
         </div>
       )}
 
@@ -144,7 +145,16 @@ function JobEditor({ job, branches, onClose, onSaved }: { job: Job | null; branc
   );
 }
 
-function Pipeline({ job, onEdit, onChanged }: { job: Job; onEdit: () => void; onChanged: () => void }) {
+function Pipeline({ job, onEdit, onChanged, onDeleted }: { job: Job; onEdit: () => void; onChanged: () => void; onDeleted: () => void }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removeJob = async () => {
+    try {
+      await api.delete(`/hr/jobs/${job.id}`);
+      setConfirmDelete(false);
+      onDeleted();
+      toast.success('Job deleted');
+    } catch (e) { setConfirmDelete(false); toast.error(errorText(e, 'Could not delete the job')); }
+  };
   const [rows, setRows] = useState<Applicant[] | null>(null);
   const [stage, setStage] = useState<Stage | 'all'>('all');
   const [open, setOpen] = useState<Applicant | null>(null);
@@ -170,7 +180,12 @@ function Pipeline({ job, onEdit, onChanged }: { job: Job; onEdit: () => void; on
         <div className="flex gap-2">
           <button className="btn-secondary text-sm inline-flex items-center gap-1.5" onClick={() => setAdding(true)}><UserPlus className="w-4 h-4" />Add applicant</button>
           <button className="btn-secondary text-sm inline-flex items-center gap-1.5" onClick={onEdit}><Pencil className="w-4 h-4" />Edit job</button>
+          {job.applicants === 0 && (
+            <button className="btn-secondary text-sm inline-flex items-center gap-1.5 text-red-600" aria-label={`Delete ${job.title}`} onClick={() => setConfirmDelete(true)}><Trash2 className="w-4 h-4" />Delete</button>
+          )}
         </div>
+        <ConfirmDialog open={confirmDelete} onClose={() => setConfirmDelete(false)} onConfirm={removeJob} title="Delete job?"
+          message={`Delete "${job.title}"? Nobody has applied yet. A job with applicants can only be closed.`} confirmLabel="Delete" danger />
       </div>
       <div className="px-4 pt-3 flex flex-wrap gap-1.5">
         <button onClick={() => setStage('all')} className={`px-2.5 py-1 rounded-lg text-xs font-medium ${stage === 'all' ? 'bg-[#0D3B6E] text-white' : 'bg-gray-100 text-gray-600'}`}>All {rows?.length ?? ''}</button>

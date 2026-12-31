@@ -5,6 +5,7 @@ import { Modal, EmptyState, Spinner, toast } from '@/components/ui';
 import { Plus, Search, DollarSign, CheckCircle, XCircle, Calendar, Users, Clock, Umbrella, Banknote, Edit2, UserX, FileText, Download, Eye, Send, Trash2 } from 'lucide-react';
 import api, { apiCache } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { RowActions } from '@/components/ui';
 import { groupPayrollByRun } from '@/lib/payrollGroups';
 import EmployeeDocuments from '@/components/hr/EmployeeDocuments';
 import Payslip from '@/components/hr/Payslip';
@@ -27,8 +28,24 @@ interface HrWorkspaceProps {
   section: HrSectionSlug;
 }
 
+type RefId = string | { _id?: string; id?: string } | null | undefined;
+const refId = (v: RefId) => String((typeof v === 'object' && v ? (v._id || v.id) : v) || '');
+type LeaveRow = { id: string; employee_id: RefId; employee_name?: string; leave_type: string; start_date: string; end_date: string; reason?: string; status: string };
+type LoanRow = { _id?: string; id?: string; employee_id: RefId; type: string; reason?: string; principal: number; monthly_deduction: number };
+type NamedRow = { _id?: string; id?: string; name: string };
+type AttendanceRow = { id: string; employee_name?: string; date: string };
+type ApiError = { response?: { data?: { message?: string } } };
+
 export default function HrWorkspace({ section }: HrWorkspaceProps) {
-  const { tenant, isRole } = useAuth();
+  const { tenant, isRole, can } = useAuth();
+  // HR managers could always do these; custom roles follow their HR rights.
+  const HR = ['hr_manager'];
+  const hrAdd = can('hr', 'create', HR);
+  const hrEdit = can('hr', 'edit', HR);
+  const hrDelete = can('hr', 'delete', HR);
+  const [editingLeaveId, setEditingLeaveId] = useState<string | null>(null);
+  const [editingLoanId, setEditingLoanId] = useState<string | null>(null);
+  const [editingHolidayId, setEditingHolidayId] = useState<string | null>(null);
   const [payrollSettings, setPayrollSettings] = useState<any>({ apply_ssnit: true, apply_paye: true, paye_bands: [], pension_rates: [], national: null });
   const [payrollSettingsSaving, setPayrollSettingsSaving] = useState(false);
   const [hrSettings, setHrSettings] = useState<any>({ default_annual_leave: 21, default_sick_leave: 10, tier3_enabled: false, tier3_employee_rate: 0.05, tier3_employer_rate: 0.05, payslip_address: '', payslip_signatory_name: '', payslip_signatory_title: '', payslip_footer: '' });
@@ -96,7 +113,7 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [leaveSearch, setLeaveSearch] = useState('');
-  const [leaveFilter, setLeaveFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [leaveFilter, setLeaveFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'cancelled'>('all');
   const [leaveDateFrom, setLeaveDateFrom] = useState('');
   const [leaveDateTo, setLeaveDateTo] = useState('');
   const [payrollSearch, setPayrollSearch] = useState('');
@@ -148,6 +165,7 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
   };
 
   const openApplyLeave = () => {
+    setEditingLeaveId(null);
     setLeaveForm({ employee_id: '', leave_type: 'annual', start_date: '', end_date: '', reason: '' });
     setError('');
     if (!leaveTypes.length) loadLeaveTypes();
@@ -245,7 +263,7 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
 
   const reloadSection = (invalidate?: string) => {
     if (invalidate) apiCache.invalidate(invalidate);
-    loadSection(section);
+    return loadSection(section);
   };
 
   useEffect(() => {
@@ -300,6 +318,7 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
     { value: 'pending', label: 'Pending' },
     { value: 'approved', label: 'Approved' },
     { value: 'rejected', label: 'Rejected' },
+    { value: 'cancelled', label: 'Cancelled' },
   ];
 
   const payrollFilterOptions: { value: typeof payrollFilter; label: string }[] = [
@@ -545,9 +564,47 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
     });
   };
 
+  const openEditLeave = (l: LeaveRow) => {
+    setEditingLeaveId(String(l.id));
+    setLeaveForm({
+      employee_id: refId(l.employee_id), leave_type: l.leave_type || 'annual',
+      start_date: String(l.start_date).slice(0, 10), end_date: String(l.end_date).slice(0, 10), reason: l.reason || '',
+    });
+    setError('');
+    if (!leaveTypes.length) loadLeaveTypes();
+    setModal('add_leave');
+  };
+
+  const requestCancelLeave = (l: LeaveRow) => {
+    const approved = l.status === 'approved';
+    setHrConfirm({
+      title: 'Cancel leave?',
+      message: approved
+        ? `Cancel ${l.employee_name}'s approved ${formatLeaveType(l.leave_type)} leave? The days go back to their balance.`
+        : `Cancel ${l.employee_name}'s ${formatLeaveType(l.leave_type)} leave request?`,
+      confirmLabel: 'Cancel leave',
+      danger: true,
+      details: [
+        { label: 'From', value: new Date(l.start_date).toLocaleDateString() },
+        { label: 'To', value: new Date(l.end_date).toLocaleDateString() },
+      ],
+      action: async () => {
+        const r = await api.patch(`/leave-requests/${l.id}/cancel`, {});
+        await reloadSection('/leave-requests');
+        toast.success(r.data.message || 'Leave cancelled');
+      },
+    });
+  };
+
   const submitLeave = async () => {
     setSaving(true); setError('');
-    try { await api.post('/leave-requests', leaveForm); toast.success('Leave request submitted'); setModal(null); reloadSection('/leave-requests'); }
+    try {
+      if (editingLeaveId) {
+        await api.put(`/leave-requests/${editingLeaveId}`, { leave_type: leaveForm.leave_type, start_date: leaveForm.start_date, end_date: leaveForm.end_date, reason: leaveForm.reason });
+      } else await api.post('/leave-requests', leaveForm);
+      setModal(null); await reloadSection('/leave-requests');
+      toast.success(editingLeaveId ? 'Leave request updated' : 'Leave request submitted');
+    }
     catch(e:any) { toast.error(e.response?.data?.message || 'Something went wrong'); throw e; }
     finally { setSaving(false); }
   };
@@ -565,9 +622,9 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
     const days = leaveDurationDays(leaveForm.start_date, leaveForm.end_date);
     setModal(null);
     setHrConfirm({
-      title: 'Submit leave request?',
-      message: `Create a ${formatLeaveType(leaveForm.leave_type)} leave request for ${emp?.name}.`,
-      confirmLabel: 'Submit request',
+      title: editingLeaveId ? 'Save leave request?' : 'Submit leave request?',
+      message: editingLeaveId ? `Save the changes to ${emp?.name}'s leave request.` : `Create a ${formatLeaveType(leaveForm.leave_type)} leave request for ${emp?.name}.`,
+      confirmLabel: editingLeaveId ? 'Save changes' : 'Submit request',
       details: [
         { label: 'Employee', value: emp?.name || '—' },
         { label: 'Type', value: formatLeaveType(leaveForm.leave_type) },
@@ -700,12 +757,30 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
     setModal('add_payroll');
   };
 
+  const openEditLoan = (l: LoanRow) => {
+    setEditingLoanId(String(l._id || l.id));
+    setLoanForm({ employee_id: refId(l.employee_id), type: l.type, reason: l.reason || '', principal: String(l.principal), monthly_deduction: String(l.monthly_deduction) });
+    setModal('add_loan');
+  };
+
   const openNewLoan = () => {
+    setEditingLoanId(null);
     setLoanForm({ employee_id: '', type: 'loan', reason: '', principal: '', monthly_deduction: '' });
     setModal('add_loan');
   };
 
   const saveLoan = async () => {
+    if (editingLoanId) {
+      if (!parseFloat(loanForm.monthly_deduction) || parseFloat(loanForm.monthly_deduction) <= 0) { toast.error('Enter a monthly deduction amount'); return; }
+      setLoanSaving(true);
+      try {
+        await api.put(`/loans/${editingLoanId}`, { monthly_deduction: parseFloat(loanForm.monthly_deduction), reason: loanForm.reason });
+        await loadLoans(); setModal(null);
+        toast.success('Loan updated');
+      } catch (e) { toast.error((e as ApiError).response?.data?.message || 'Failed to update loan'); }
+      finally { setLoanSaving(false); }
+      return;
+    }
     if (!loanForm.employee_id) { toast.error('Select an employee'); return; }
     if (!parseFloat(loanForm.principal) || parseFloat(loanForm.principal) <= 0) { toast.error('Enter a principal amount'); return; }
     if (!parseFloat(loanForm.monthly_deduction) || parseFloat(loanForm.monthly_deduction) <= 0) { toast.error('Enter a monthly deduction amount'); return; }
@@ -919,6 +994,49 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
     }
   };
 
+  const requestDeleteLeaveType = (lt: NamedRow) => {
+    setHrConfirm({
+      title: 'Delete leave type?',
+      message: `Delete "${lt.name}"? If any leave has been taken under it, it is switched off instead so old requests keep their type.`,
+      confirmLabel: 'Delete',
+      danger: true,
+      action: async () => {
+        const r = await api.delete(`/leave-types/${lt._id || lt.id}`);
+        await loadLeaveTypes();
+        toast.success(r.data.message || 'Leave type deleted');
+      },
+    });
+  };
+
+  // ── Employees and attendance ──
+  const requestDeleteEmployee = (e: NamedRow) => {
+    setHrConfirm({
+      title: 'Delete employee?',
+      message: `Delete ${e.name}? This is for someone added by mistake. Anyone with payslips, leave, attendance or other records can't be deleted; terminate them instead.`,
+      confirmLabel: 'Delete employee',
+      danger: true,
+      action: async () => {
+        await api.delete(`/employees/${e.id}`);
+        await reloadSection('/employees');
+        toast.success(`${e.name} deleted`);
+      },
+    });
+  };
+
+  const requestDeleteAttendance = (a: AttendanceRow) => {
+    setHrConfirm({
+      title: 'Delete attendance record?',
+      message: `Delete ${a.employee_name || 'this employee'}'s attendance for ${new Date(a.date).toLocaleDateString()}?`,
+      confirmLabel: 'Delete',
+      danger: true,
+      action: async () => {
+        await api.delete(`/attendance/${a.id}`);
+        await reloadSection();
+        toast.success('Attendance record deleted');
+      },
+    });
+  };
+
   // ── Public holidays ──
   const loadHolidays = async () => {
     try {
@@ -931,10 +1049,12 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
     if (!holidayForm.name.trim() || !holidayForm.date) { toast.error('Enter a name and date'); return; }
     setHolidaySaving(true);
     try {
-      await api.post('/holidays', holidayForm);
-      toast.success('Holiday added');
+      if (editingHolidayId) await api.put(`/holidays/${editingHolidayId}`, holidayForm);
+      else await api.post('/holidays', holidayForm);
       setHolidayForm({ name: '', date: '', is_recurring: false });
-      loadHolidays();
+      await loadHolidays();
+      toast.success(editingHolidayId ? 'Holiday updated' : 'Holiday added');
+      setEditingHolidayId(null);
     } catch (e: any) {
       toast.error(e.response?.data?.message || 'Failed to add holiday');
     } finally { setHolidaySaving(false); }
@@ -1205,13 +1325,13 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
                         <td className="px-4 py-3 font-semibold">GH₵ {parseFloat(e.gross_salary).toFixed(2)}</td>
                         <td className="px-4 py-3"><span className="text-xs text-gray-600 capitalize">{e.status.replace('_', ' ')}</span></td>
                         <td className="px-4 py-3">
-                          <div className="flex gap-1">
-                            <button onClick={() => openEditEmp(e)} title="Edit" className="p-1.5 hover:bg-gray-100 rounded text-gray-600"><Edit2 className="w-4 h-4"/></button>
-                            <button onClick={() => openDetail(e)} title="Documents" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><FileText className="w-4 h-4"/></button>
-                            {e.status !== 'terminated' && (
-                              <button onClick={() => openTerminate(e)} title="Terminate" className="p-1.5 hover:bg-red-50 rounded text-red-500"><UserX className="w-4 h-4"/></button>
+                          <RowActions label={e.name} canEdit={hrEdit} canDelete={hrDelete}
+                            onEdit={() => openEditEmp(e)} onDelete={() => requestDeleteEmployee(e)}>
+                            <button onClick={() => openDetail(e)} title="Documents" aria-label={`Documents for ${e.name}`} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded-lg text-[#0D3B6E]"><FileText className="w-4 h-4"/></button>
+                            {e.status !== 'terminated' && hrEdit && (
+                              <button onClick={() => openTerminate(e)} title="Terminate" aria-label={`Terminate ${e.name}`} className="p-1.5 hover:bg-red-50 rounded-lg text-red-500"><UserX className="w-4 h-4"/></button>
                             )}
-                          </div>
+                          </RowActions>
                         </td>
                       </tr>
                     ))}
@@ -1326,9 +1446,8 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
                         <td className="px-4 py-3 text-gray-600">{a.overtime_hours ? a.overtime_hours.toFixed(2) : '—'}</td>
                         <td className="px-4 py-3 text-gray-500 max-w-xs">{a.notes?.trim() ? a.notes : '—'}</td>
                         <td className="px-4 py-3">
-                          <button type="button" onClick={() => openEditAttendance(a)} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]" title="Edit attendance">
-                            <Edit2 className="w-4 h-4" />
-                          </button>
+                          <RowActions label={`attendance for ${a.employee_name || 'employee'}`} canEdit={hrEdit} canDelete={hrDelete}
+                            onEdit={() => openEditAttendance(a)} onDelete={() => requestDeleteAttendance(a)} />
                         </td>
                       </tr>
                     ))}
@@ -1369,9 +1488,9 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
               <input type="date" className="form-input w-full sm:w-auto" value={leaveDateTo} onChange={(e) => setLeaveDateTo(e.target.value)} />
             </div>
             <button type="button" className="btn-secondary shrink-0" onClick={() => setModal('manage_leave_types')}>Leave Types</button>
-            <button type="button" className="btn-primary shrink-0" onClick={openApplyLeave}>
+            {hrAdd && <button type="button" className="btn-primary shrink-0" onClick={openApplyLeave}>
               <Plus className="w-4 h-4" />Apply Leave
-            </button>
+            </button>}
           </div>
           <div className="card p-0 overflow-hidden">
             {loading ? <Spinner /> : filteredLeave.length === 0 ? (
@@ -1393,8 +1512,9 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
                         <td className="px-4 py-3 text-gray-500 max-w-xs">{l.reason?.trim() ? l.reason : '—'}</td>
                         <td className="px-4 py-3"><span className="text-xs text-gray-600 capitalize">{l.status}</span></td>
                         <td className="px-4 py-3">
-                          {l.status === 'pending' ? (
-                            <div className="flex gap-1">
+                          {['pending', 'approved'].includes(l.status) ? (
+                            <div className="flex gap-1 items-center">
+                              {l.status === 'pending' && (<>
                               <button
                                 type="button"
                                 onClick={() => requestApproveLeave(l, 'approved')}
@@ -1411,6 +1531,9 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
                               >
                                 <XCircle className="w-4 h-4" />
                               </button>
+                              </>)}
+                              <RowActions label={`${l.employee_name}'s leave`} canEdit={hrEdit && l.status === 'pending'} canDelete={hrDelete} deleteTitle="Cancel"
+                                onEdit={() => openEditLeave(l)} onDelete={() => requestCancelLeave(l)} />
                             </div>
                           ) : (
                             <span className="text-xs text-gray-400">—</span>
@@ -1588,9 +1711,9 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
               </select>
             </div>
             <div className="flex-1" />
-            <button type="button" className="btn-primary" onClick={openNewLoan}>
+            {hrAdd && <button type="button" className="btn-primary" onClick={openNewLoan}>
               <Plus className="w-4 h-4" /> New Loan / Advance
-            </button>
+            </button>}
           </div>
           <div className="card p-0 overflow-hidden">
             {loading ? <Spinner /> : filteredLoans.length === 0 ? (
@@ -1615,7 +1738,8 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
                         </td>
                         <td className="px-4 py-2">
                           {l.status === 'active' && (
-                            <button type="button" onClick={() => requestCancelLoan(l)} title="Cancel loan" className="p-1.5 hover:bg-red-50 rounded text-red-600"><XCircle className="w-4 h-4" /></button>
+                            <RowActions label={`${l.type} for ${l.employee_name}`} canEdit={hrEdit} canDelete={hrDelete} deleteTitle="Cancel"
+                              onEdit={() => openEditLoan(l)} onDelete={() => requestCancelLoan(l)} />
                           )}
                         </td>
                       </tr>
@@ -1682,12 +1806,12 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
       )}
 
       {/* New Loan / Advance Modal */}
-      <Modal open={modal==='add_loan'} onClose={() => setModal(null)} title="New Loan / Advance" size="md">
+      <Modal open={modal==='add_loan'} onClose={() => setModal(null)} title={editingLoanId ? 'Edit loan / advance' : 'New Loan / Advance'} size="md">
         <p className="text-sm text-gray-600 mb-4">The monthly deduction is automatically taken from the employee's pay each period until the balance is cleared.</p>
         <div className="space-y-3">
           <div>
             <label className="form-label">Employee</label>
-            <select className="form-input" value={loanForm.employee_id} onChange={(e) => setLoanForm({ ...loanForm, employee_id: e.target.value })}>
+            <select className="form-input" disabled={!!editingLoanId} value={loanForm.employee_id} onChange={(e) => setLoanForm({ ...loanForm, employee_id: e.target.value })}>
               <option value="">Select employee…</option>
               {employees.filter((e) => e.status === 'active').map((e) => <option key={e.id || e._id} value={e.id || e._id}>{e.name}</option>)}
             </select>
@@ -1695,7 +1819,7 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="form-label">Type</label>
-              <select className="form-input" value={loanForm.type} onChange={(e) => setLoanForm({ ...loanForm, type: e.target.value })}>
+              <select className="form-input" disabled={!!editingLoanId} value={loanForm.type} onChange={(e) => setLoanForm({ ...loanForm, type: e.target.value })}>
                 <option value="loan">Loan</option>
                 <option value="advance">Salary advance</option>
               </select>
@@ -1703,13 +1827,13 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
             <div><label className="form-label">Reason (optional)</label><input className="form-input" value={loanForm.reason} onChange={(e) => setLoanForm({ ...loanForm, reason: e.target.value })} placeholder="e.g. Emergency, School fees" /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="form-label">Principal (GH₵)</label><input type="number" className="form-input" value={loanForm.principal} onChange={(e) => setLoanForm({ ...loanForm, principal: e.target.value })} /></div>
+            <div><label className="form-label">Principal (GH₵)</label><input type="number" className="form-input" disabled={!!editingLoanId} value={loanForm.principal} onChange={(e) => setLoanForm({ ...loanForm, principal: e.target.value })} /></div>
             <div><label className="form-label">Monthly deduction (GH₵)</label><input type="number" className="form-input" value={loanForm.monthly_deduction} onChange={(e) => setLoanForm({ ...loanForm, monthly_deduction: e.target.value })} /></div>
           </div>
         </div>
         <div className="flex gap-3 justify-end mt-6">
           <button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
-          <button className="btn-primary" onClick={saveLoan} disabled={loanSaving}>{loanSaving ? 'Saving…' : 'Record loan'}</button>
+          <button className="btn-primary" onClick={saveLoan} disabled={loanSaving}>{loanSaving ? 'Saving…' : editingLoanId ? 'Save changes' : 'Record loan'}</button>
         </div>
       </Modal>
 
@@ -1869,11 +1993,11 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
       </Modal>
 
       {/* Apply Leave Modal */}
-      <Modal open={modal==='add_leave'} onClose={() => setModal(null)} title="Apply for Leave" size="md">
+      <Modal open={modal==='add_leave'} onClose={() => setModal(null)} title={editingLeaveId ? 'Edit leave request' : 'Apply for Leave'} size="md">
         {error && <div className="bg-red-50 text-red-700 px-3 py-2 rounded-lg text-sm mb-4">{error}</div>}
         <div className="space-y-3">
           <div><label className="form-label">Employee *</label>
-            <select className="form-input" value={leaveForm.employee_id} onChange={e => setLeaveForm({...leaveForm,employee_id:e.target.value})}>
+            <select className="form-input" disabled={!!editingLeaveId} value={leaveForm.employee_id} onChange={e => setLeaveForm({...leaveForm,employee_id:e.target.value})}>
               <option value="">Select employee</option>
               {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
             </select>
@@ -1891,7 +2015,7 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
         </div>
         <div className="flex gap-3 justify-end mt-6">
           <button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
-          <button className="btn-primary" onClick={requestSubmitLeave} disabled={saving}>{saving?'Submitting…':'Submit'}</button>
+          <button className="btn-primary" onClick={requestSubmitLeave} disabled={saving}>{saving?'Submitting…':editingLeaveId?'Save changes':'Submit'}</button>
         </div>
       </Modal>
 
@@ -1900,11 +2024,16 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
         <p className="text-sm text-gray-600 mb-4">Each leave type has its own entitlement pool, so e.g. maternity leave no longer competes with annual leave.</p>
         <div className="overflow-x-auto mb-5 rounded-lg border border-gray-100">
           <table className="w-full text-sm">
-            <thead className="table-header"><tr>{['Name', 'Default days/yr', 'Paid', 'Active'].map((h) => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
+            <thead className="table-header"><tr>{['Name', 'Default days/yr', 'Paid', 'Active', ''].map((h) => <th key={h || 'a'} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-gray-50">
               {leaveTypes.map((lt) => (
                 <tr key={lt._id || lt.id}>
-                  <td className="px-3 py-2 font-medium">{lt.name}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {hrEdit ? (
+                      <input aria-label={`Name of ${lt.name}`} className="form-input py-1 text-xs font-medium" defaultValue={lt.name}
+                        onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== lt.name && updateLeaveTypeField(lt, { name: e.target.value.trim() })} />
+                    ) : lt.name}
+                  </td>
                   <td className="px-3 py-2">
                     <input
                       type="number"
@@ -1919,6 +2048,7 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
                   <td className="px-3 py-2">
                     <input type="checkbox" checked={lt.is_active !== false} onChange={(e) => updateLeaveTypeField(lt, { is_active: e.target.checked })} />
                   </td>
+                  <td className="px-3 py-2"><RowActions label={lt.name} canDelete={hrDelete} onDelete={() => requestDeleteLeaveType(lt)} /></td>
                 </tr>
               ))}
             </tbody>
@@ -1952,21 +2082,26 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
                     <td className="px-3 py-2 font-medium">{h.name}</td>
                     <td className="px-3 py-2 text-gray-500">{new Date(h.date).toLocaleDateString('en-GH', { day: '2-digit', month: 'short' })}</td>
                     <td className="px-3 py-2">{h.is_recurring ? 'Yes' : 'No'}</td>
-                    <td className="px-3 py-2"><button onClick={() => requestRemoveHoliday(h)} className="p-1 hover:bg-red-50 rounded text-red-600"><XCircle className="w-4 h-4" /></button></td>
+                    <td className="px-3 py-2">
+                      <RowActions label={h.name} canEdit={hrEdit} canDelete={hrDelete}
+                        onEdit={() => { setEditingHolidayId(String(h._id || h.id)); setHolidayForm({ name: h.name, date: String(h.date).slice(0, 10), is_recurring: !!h.is_recurring }); }}
+                        onDelete={() => requestRemoveHoliday(h)} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
         </div>
-        <p className="text-sm font-semibold text-gray-700 mb-2">Add a holiday</p>
+        <p className="text-sm font-semibold text-gray-700 mb-2">{editingHolidayId ? 'Edit holiday' : 'Add a holiday'}</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
           <div><label className="form-label">Name</label><input className="form-input" value={holidayForm.name} onChange={(e) => setHolidayForm({ ...holidayForm, name: e.target.value })} placeholder="e.g. Independence Day" /></div>
           <div><label className="form-label">Date</label><input type="date" className="form-input" value={holidayForm.date} onChange={(e) => setHolidayForm({ ...holidayForm, date: e.target.value })} /></div>
           <label className="flex items-center gap-1.5 text-sm text-gray-600"><input type="checkbox" checked={holidayForm.is_recurring} onChange={(e) => setHolidayForm({ ...holidayForm, is_recurring: e.target.checked })} /> Repeats every year</label>
         </div>
         <div className="flex justify-end mt-4">
-          <button className="btn-primary" onClick={saveHoliday} disabled={holidaySaving}>{holidaySaving ? 'Adding…' : 'Add holiday'}</button>
+          {editingHolidayId && <button className="btn-secondary mr-2" onClick={() => { setEditingHolidayId(null); setHolidayForm({ name: '', date: '', is_recurring: false }); }}>Cancel edit</button>}
+          <button className="btn-primary" onClick={saveHoliday} disabled={holidaySaving}>{holidaySaving ? 'Saving…' : editingHolidayId ? 'Save holiday' : 'Add holiday'}</button>
         </div>
       </Modal>
 
