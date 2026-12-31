@@ -20,6 +20,7 @@ import AccountingTaxPanel from '@/components/accounting/AccountingTaxPanel';
 import AccountingTrialBalancePanel from '@/components/accounting/AccountingTrialBalancePanel';
 import AccountingInvoicesPanel from '@/components/accounting/AccountingInvoicesPanel';
 import AccountingPeriodsPanel from '@/components/accounting/AccountingPeriodsPanel';
+import AccountingCapitalPanel from '@/components/accounting/AccountingCapitalPanel';
 import type { AccountingSectionSlug } from '@/lib/accountingNav';
 
 interface AccountingWorkspaceProps {
@@ -109,6 +110,8 @@ export default function AccountingWorkspace({ section }: AccountingWorkspaceProp
       {section === 'bs' && (
         <AccountingBalanceSheetPanel onDataChange={load} />
       )}
+
+      {section === 'capital' && <AccountingCapitalPanel />}
 
       {section === 'cashflow' && (
         <AccountingCashFlowPanel onDataChange={load} />

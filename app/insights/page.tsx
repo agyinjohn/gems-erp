@@ -289,6 +289,40 @@ export default function InsightsPage() {
               </div>
             </Section>
 
+            {/* Capital and investments: kept apart from what the business earns */}
+            {s.capital && (s.capital.capital.put_in > 0 || s.capital.capital.taken_out > 0 || s.capital.investments.invested_total > 0) && (() => {
+              const c = s.capital; const p = c.period; const iv = c.investments;
+              return (
+                <Section id="capital" title="Capital and investments" subtitle="Money owners and investors put in or took out, and what the business has invested. None of it is counted as sales or profit above.">
+                  <div className="grid gap-4 xl:grid-cols-2">
+                    <ReportBlock title={`In the last ${data?.period.days ?? 30} days`}>
+                      <dl className="text-sm divide-y divide-gray-100">
+                        <Row k="Capital put in" v={fmtGhs(p.put_in)} tone={p.put_in > 0 ? 'text-emerald-700' : undefined} />
+                        <Row k="Taken out by owners" v={fmtGhs(p.taken_out)} tone={p.taken_out > 0 ? 'text-amber-700' : undefined} />
+                        <Row k="Newly invested" v={fmtGhs(p.invested)} />
+                        <Row k="Cashed out of investments" v={fmtGhs(p.cashed_out)} />
+                        <Row k="Earned from investments" v={fmtGhs(p.investment_income)} strong />
+                      </dl>
+                    </ReportBlock>
+                    <ReportBlock title="Where it stands" subtitle="Since records began">
+                      <dl className="text-sm divide-y divide-gray-100">
+                        <Row k="Capital put in, less taken out" v={fmtGhs(c.capital.net)} strong />
+                        <Row k="Still invested" v={`${fmtGhs(iv.outstanding)}${iv.active_count ? ` in ${iv.active_count}` : ''}`} />
+                        <Row k="Investments have earned" v={fmtGhs(iv.profit)} tone={iv.profit < 0 ? 'text-red-600' : undefined} />
+                        {iv.maturing_soon.length > 0 && <Row k="Maturing within 30 days" v={iv.maturing_soon.map((m) => m.name).join(', ')} />}
+                      </dl>
+                      <Link href="/accounting/capital" className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">Capital &amp; investment <ArrowRight className="w-4 h-4" /></Link>
+                    </ReportBlock>
+                  </div>
+                  {c.capital.by_contributor.length > 0 && (
+                    <ReportBlock title="Who has put money in">
+                      <Table head={['Name', 'Put in', 'Taken out', 'Share of capital']} rows={c.capital.by_contributor.map((b) => [b.name, fmtGhs(b.put_in), fmtGhs(b.taken_out), `${b.share_pct}%`])} />
+                    </ReportBlock>
+                  )}
+                </Section>
+              );
+            })()}
+
             {/* Customers */}
             <Section id="customers" title="Customers">
               <ReportBlock title="Regular customers who stopped buying" subtitle={s.customers.repeat_rate !== null ? `${s.customers.repeat_rate}% of ${s.customers.known} named customers bought more than once this year` : undefined}>
