@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
-import { Modal, Badge, EmptyState, Spinner, ConfirmDialog, toast } from '@/components/ui';
-import { Plus, Edit2, UserX, Shield, Trash2, Download } from 'lucide-react';
+import { Modal, Badge, EmptyState, Spinner, ConfirmDialog, RowActions, toast } from '@/components/ui';
+import { Plus, Shield, Download } from 'lucide-react';
 import api from '@/lib/api';
 import ResponsiveTable from '@/components/ui/ResponsiveTable';
 import { PAGE_CATALOG, pageKey, effectivePageKeys, buildPermissions } from '@/lib/pagePermissions';
@@ -170,6 +170,13 @@ export default function UsersPage() {
     } catch (e: any) { toast.error(e.response?.data?.message || 'Something went wrong'); }
     finally { setUserSaving(false); }
   };
+  const reactivateUser = async (u: { id: string; name: string }) => {
+    try {
+      await api.put(`/users/${u.id}`, { is_active: true });
+      toast.success(`${u.name} can sign in again`);
+      load();
+    } catch (e) { toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not reactivate the user'); }
+  };
   const deactivateUser = async (id: string) => {
     await api.delete(`/users/${id}`);
     toast.success('User deactivated');
@@ -297,10 +304,9 @@ export default function UsersPage() {
                       <span className="text-gray-500 text-xs">{branch ? branch.name : <span className="text-gray-300">Company-wide</span>}</span>,
                       <Badge status={u.is_active ? 'active' : 'inactive'} />,
                       <span className="text-gray-400 text-xs">{new Date(u.created_at).toLocaleDateString()}</span>,
-                      <div className="flex gap-2">
-                        <button onClick={() => openEditUser(u)} className="p-1.5 hover:bg-gray-100 rounded text-gray-600"><Edit2 className="w-4 h-4" /></button>
-                        {u.is_active && <button onClick={() => setConfirmUser(u)} className="p-1.5 hover:bg-red-50 rounded text-red-500"><UserX className="w-4 h-4" /></button>}
-                      </div>,
+                      <RowActions key="actions" label={u.name} onEdit={() => openEditUser(u)}
+                        onDelete={u.is_active ? () => setConfirmUser(u) : undefined} deleteTitle="Deactivate"
+                        onRestore={!u.is_active ? () => reactivateUser(u) : undefined} />,
                     ];
                   }}
                 />
@@ -352,8 +358,7 @@ export default function UsersPage() {
                           </div>
                         </div>
                         <div className="flex gap-1">
-                          <button onClick={() => openEditRole(role)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500"><Edit2 className="w-4 h-4" /></button>
-                          <button onClick={() => setConfirmRole(role)} className="p-1.5 hover:bg-red-50 rounded text-red-400"><Trash2 className="w-4 h-4" /></button>
+                          <RowActions label={role.name} onEdit={() => openEditRole(role)} onDelete={() => setConfirmRole(role)} />
                         </div>
                       </div>
                       {(() => {

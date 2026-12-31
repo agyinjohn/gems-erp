@@ -2,7 +2,8 @@
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import AppLayout from '@/components/layout/AppLayout';
-import { Modal, Badge, EmptyState, Spinner, ConfirmDialog, toast, ResponsiveTable } from '@/components/ui';
+import { RowActions, Modal, Badge, EmptyState, Spinner, ConfirmDialog, toast, ResponsiveTable } from '@/components/ui';
+import { useAuth } from '@/lib/auth';
 import { Plus, Search, Edit2, Trash2, TrendingDown, AlertTriangle, Package, Tag, FolderOpen, X, MapPin, Wrench, Layers, ArrowDownUp } from 'lucide-react';
 import api, { apiCache } from '@/lib/api';
 import ProductImageUpload from '@/components/inventory/ProductImageUpload';
@@ -454,7 +455,19 @@ const BLANK_FIELD: FieldDef = { label: '', key: '', type: 'text', options: [], r
  * page lists, counts and reorders physical goods.
  */
 
+type ApiError = { response?: { data?: { message?: string } } };
+
+// Built-in roles the server lets change stock records (the owner always can).
+const STOCK_STAFF = ['branch_manager', 'warehouse_staff'];
+
 export default function InventoryPage() {
+  const { can } = useAuth();
+  const mayAdd = can('inventory', 'create', STOCK_STAFF);
+  const mayEdit = can('inventory', 'edit', STOCK_STAFF);
+  const mayDeleteProduct = can('inventory', 'delete', []);
+  const mayDeleteCategory = can('inventory', 'delete', STOCK_STAFF);
+  const mayDeleteLocation = can('inventory', 'delete', ['branch_manager']);
+  const [showStatus, setShowStatus] = useState<'active' | 'archived' | 'all'>('active');
   const [tab, setTab] = useState<'products'|'categories'|'locations'|'movements'|'valuation'|'expiry'|'reconciliation'|'transfers'>('products');
   const [products, setProducts] = useState<any[]>(() => apiCache.get('/products') || []);
   const [categories, setCategories] = useState<any[]>(() => apiCache.get('/categories') || []);
@@ -609,7 +622,8 @@ export default function InventoryPage() {
 
   const filtered = stocked.filter(p =>
     (!search || p.name.toLowerCase().includes(search.toLowerCase()) || (p.sku||'').toLowerCase().includes(search.toLowerCase())) &&
-    (!filterCat || (p.category_id?._id || p.category_id) == filterCat)
+    (!filterCat || (p.category_id?._id || p.category_id) == filterCat) &&
+    (showStatus === 'all' || (showStatus === 'archived' ? !p.is_active : p.is_active !== false))
   );
 
   const openAdd = () => { setForm({ name:'',sku:'',barcode:'',description:'',category_id:'',price:'',cost_price:'',stock_qty:'',low_stock_threshold:'10',unit:'piece',sell_online:true,images:[],attributes:{},short_description:'',brand:'',highlights:[],track_batches:false,track_serials:false,warranty_months:'',option_values:{},variant_stock:{} }); setError(''); setModal('add'); };
@@ -660,10 +674,20 @@ export default function InventoryPage() {
   };
 
   const doDelete = async (id: number) => {
-    await api.delete(`/products/${id}`);
-    apiCache.invalidate('/products');
-    toast.success('Deleted successfully');
-    load();
+    try {
+      await api.delete(`/products/${id}`);
+      apiCache.invalidate('/products');
+      toast.success('Product archived');
+      load();
+    } catch (e) { toast.error((e as ApiError).response?.data?.message || 'Could not archive the product'); }
+  };
+  const doRestore = async (p: { id: string; name: string }) => {
+    try {
+      await api.put(`/products/${p.id}`, { is_active: true });
+      apiCache.invalidate('/products');
+      toast.success(`${p.name} restored`);
+      load();
+    } catch (e) { toast.error((e as ApiError).response?.data?.message || 'Could not restore the product'); }
   };
 
   const saveCat = async () => {
@@ -807,7 +831,12 @@ export default function InventoryPage() {
           <option value="">All Categories</option>
           {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <button className="btn-primary w-full sm:w-auto" onClick={openAdd}><Plus className="w-4 h-4" />Add Product</button>
+        <select className="form-input sm:w-auto" value={showStatus} onChange={e => setShowStatus(e.target.value as typeof showStatus)} aria-label="Show">
+          <option value="active">Active</option>
+          <option value="archived">Archived</option>
+          <option value="all">All products</option>
+        </select>
+        {mayAdd && <button className="btn-primary w-full sm:w-auto" onClick={openAdd}><Plus className="w-4 h-4" />Add Product</button>}
       </div>
 
       {/* Where the other two kinds went. Worth saying once, on the page people
@@ -829,7 +858,7 @@ export default function InventoryPage() {
 
       {/* Table */}
       <div className="card p-0 overflow-hidden">
-        {loading ? <Spinner /> : filtered.length === 0 ? <EmptyState message="No products found" description={search || filterCat ? 'Try adjusting your search or filter.' : 'Add your first product to get started.'} icon={<Package className="w-9 h-9 text-gray-300" />} action={!search && !filterCat ? { label: '+ Add Product', onClick: openAdd } : undefined} /> : (
+        {loading ? <Spinner /> : filtered.length === 0 ? <EmptyState message="No products found" description={search || filterCat ? 'Try adjusting your search or filter.' : 'Add your first product to get started.'} icon={<Package className="w-9 h-9 text-gray-300" />} action={!search && !filterCat && mayAdd && showStatus !== 'archived' ? { label: '+ Add Product', onClick: openAdd } : undefined} /> : (
           <ResponsiveTable
             columns={[
               {
@@ -920,13 +949,17 @@ export default function InventoryPage() {
                 key: 'actions',
                 label: 'Actions',
                 render: (_, p) => (
-                  <div className="flex items-center justify-end gap-1">
+                  <RowActions
+                    label={p.name}
+                    onEdit={() => openEdit(p)} canEdit={mayEdit}
+                    onDelete={p.is_active !== false ? () => setConfirm({ id: p.id, name: p.name }) : undefined}
+                    onRestore={p.is_active === false ? () => doRestore(p) : undefined}
+                    canDelete={mayDeleteProduct} deleteTitle="Archive"
+                  >
                     <button onClick={() => { setLabelProduct(p); setLabelQty(1); }} title="Print Label" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded-lg text-[#0D3B6E] transition-colors"><Tag className="w-4 h-4" /></button>
-                    <button onClick={() => openAdjust(p)} title="Adjust Stock" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded-lg text-[#0D3B6E] transition-colors"><TrendingDown className="w-4 h-4" /></button>
+                    {mayEdit && <button onClick={() => openAdjust(p)} title="Adjust Stock" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded-lg text-[#0D3B6E] transition-colors"><TrendingDown className="w-4 h-4" /></button>}
                     <button onClick={() => openHistory(p)} title="Movement History" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded-lg text-[#0D3B6E] transition-colors"><ArrowDownUp className="w-4 h-4" /></button>
-                    <button onClick={() => openEdit(p)} title="Edit" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded-lg text-[#0D3B6E] transition-colors"><Edit2 className="w-4 h-4" /></button>
-                    <button onClick={() => setConfirm({ id: p.id, name: p.name })} title="Delete" className="p-1.5 hover:bg-red-50 rounded-lg text-red-500 transition-colors"><Trash2 className="w-4 h-4" /></button>
-                  </div>
+                  </RowActions>
                 )
               }
             ]}
@@ -1336,12 +1369,12 @@ export default function InventoryPage() {
                         <p className="text-xs text-gray-500">{scoped.length} {scoped.length === 1 ? 'category' : 'categories'}</p>
                       </div>
                     </div>
-                    <button
+                    {mayAdd && <button
                       className="btn-primary text-xs px-3 py-1.5"
                       onClick={() => { setSelectedCat(null); setCatForm({ name:'', description:'', scope, custom_fields:[], options:[] }); setSelectedTemplate(''); setModal('cat-add'); }}
                     >
                       <Plus className="w-3.5 h-3.5" /> Add {isService ? 'Service' : 'Product'} Category
-                    </button>
+                    </button>}
                   </div>
 
                   {/* Cards grid */}
@@ -1349,10 +1382,10 @@ export default function InventoryPage() {
                     <div className="border-2 border-dashed border-gray-200 rounded-xl py-10 flex flex-col items-center gap-2 text-center">
                       <FolderOpen className="w-8 h-8 text-gray-300" />
                       <p className="text-sm font-medium text-gray-400">No {isService ? 'service' : 'product'} categories yet</p>
-                      <button
+                      {mayAdd && <button
                         className="text-xs text-[#0D3B6E] font-semibold hover:underline mt-1"
                         onClick={() => { setSelectedCat(null); setCatForm({ name:'', description:'', scope, custom_fields:[], options:[] }); setSelectedTemplate(''); setModal('cat-add'); }}
-                      >+ Add one now</button>
+                      >+ Add one now</button>}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1395,15 +1428,15 @@ export default function InventoryPage() {
 
                             {/* Actions */}
                             <div className="flex items-center justify-end gap-1 pt-1 border-t border-gray-100">
-                              <button
+                              {mayEdit && <button
                                 onClick={() => { setSelectedCat(c); setCatForm({ name:c.name, description:c.description||'', scope:c.scope||'product', custom_fields:c.custom_fields||[], options:c.options||[] }); setSelectedTemplate(''); setModal('cat-edit'); }}
                                 className="flex items-center gap-1.5 text-xs text-[#0D3B6E] font-medium px-2.5 py-1.5 rounded-lg hover:bg-[#0D3B6E]/8 transition-colors"
-                              ><Edit2 className="w-3.5 h-3.5" /> Edit</button>
-                              <button
+                              ><Edit2 className="w-3.5 h-3.5" /> Edit</button>}
+                              {mayDeleteCategory && <button
                                 onClick={() => setCatConfirm(c)}
                                 className="flex items-center gap-1.5 text-xs text-red-500 font-medium px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors"
                                 title={count > 0 ? `${count} items use this category` : 'Delete'}
-                              ><Trash2 className="w-3.5 h-3.5" /> Delete</button>
+                              ><Trash2 className="w-3.5 h-3.5" /> Delete</button>}
                             </div>
                           </div>
                         );
@@ -1729,19 +1762,19 @@ export default function InventoryPage() {
         </div>
       )}
 
-      <ConfirmDialog open={!!confirm} onClose={() => setConfirm(null)} onConfirm={() => doDelete(confirm?.id)} title="Delete Product" message={`Are you sure you want to deactivate "${confirm?.name}"? It will be hidden from the storefront.`} danger />
+      <ConfirmDialog open={!!confirm} onClose={() => setConfirm(null)} onConfirm={() => doDelete(confirm?.id)} title="Archive product" message={`Archive "${confirm?.name}"? It leaves the product list, the till and the online store. Its sales history stays, and you can restore it from Archived.`} confirmLabel="Archive" danger />
 
       {/* ── LOCATIONS TAB ── */}
       {tab === 'locations' && (
         <div>
           <div className="flex justify-end mb-4">
-            <button className="btn-primary" onClick={() => { setSelectedLoc(null); setLocForm({ name:'', code:'', type:'shelf', description:'' }); setModal('loc-add'); }}>
+            {mayAdd && <button className="btn-primary" onClick={() => { setSelectedLoc(null); setLocForm({ name:'', code:'', type:'shelf', description:'' }); setModal('loc-add'); }}>
               <Plus className="w-4 h-4" /> Add Location
-            </button>
+            </button>}
           </div>
           <div className="card p-0 overflow-hidden">
             {loading ? <Spinner /> : locations.length === 0
-              ? <EmptyState message="No locations yet" description="Add shelves, zones or bins to track where products are stored." icon={<MapPin className="w-8 h-8 text-gray-300" />} action={{ label: '+ Add Location', onClick: () => { setSelectedLoc(null); setLocForm({ name:'', code:'', type:'shelf', description:'' }); setModal('loc-add'); } }} />
+              ? <EmptyState message="No locations yet" description="Add shelves, zones or bins to track where products are stored." icon={<MapPin className="w-8 h-8 text-gray-300" />} action={mayAdd ? { label: '+ Add Location', onClick: () => { setSelectedLoc(null); setLocForm({ name:'', code:'', type:'shelf', description:'' }); setModal('loc-add'); } } : undefined} />
               : (
               <table className="w-full text-sm">
                 <thead className="table-header">
@@ -1763,8 +1796,9 @@ export default function InventoryPage() {
                         <td className="px-5 py-3.5"><span className="text-xs font-semibold bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">{count} product{count !== 1 ? 's' : ''}</span></td>
                         <td className="px-5 py-3.5">
                           <div className="flex items-center justify-end gap-1">
-                            <button onClick={() => { setSelectedLoc(l); setLocForm({ name:l.name, code:l.code||'', type:l.type, description:l.description||'' }); setModal('loc-edit'); }} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded-lg text-[#0D3B6E]"><Edit2 className="w-4 h-4" /></button>
-                            <button onClick={() => setLocConfirm(l)} className="p-1.5 hover:bg-red-50 rounded-lg text-red-400"><Trash2 className="w-4 h-4" /></button>
+                            <RowActions label={l.name}
+                              onEdit={() => { setSelectedLoc(l); setLocForm({ name:l.name, code:l.code||'', type:l.type, description:l.description||'' }); setModal('loc-edit'); }} canEdit={mayEdit}
+                              onDelete={() => setLocConfirm(l)} canDelete={mayDeleteLocation} />
                           </div>
                         </td>
                       </tr>
