@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
+import { canDo, type Area, type Right } from '@/lib/rights';
 import { useRouter } from 'next/navigation';
 import api, { apiCache } from './api';
 import { getLoginRedirect } from './productMode';
@@ -62,6 +63,8 @@ interface AuthContextType {
   verifyTwoFactor: (challengeToken: string, entry: { code?: string; recovery_code?: string }) => Promise<void>;
   logout: () => void;
   isRole: (...roles: string[]) => boolean;
+  /** Should the screen offer this create/edit/delete action? See lib/rights.ts. */
+  can: (area: Area, right: Right, builtIn?: string[]) => boolean;
   allowedModules: string[];
   hasModule: (module: string) => boolean;
   // ── Branch scoping ──
@@ -221,11 +224,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const isRole = (...roles: string[]) => !!user && roles.includes(user.role);
+  const can = (area: Area, right: Right, builtIn?: string[]) => canDo(user, area, right, builtIn);
   const allowedModules = getAllowedModules(tenant);
   const hasModule = (module: string) => user?.role === 'platform_admin' || allowedModules.includes(module);
 
   return (
-    <AuthContext.Provider value={{ user, tenant, branch, loading, login, verifyTwoFactor, refreshUser, logout, isRole, allowedModules, hasModule, isOrgLevel, branches, activeBranchId, setActiveBranch }}>
+    <AuthContext.Provider value={{ user, tenant, branch, loading, login, verifyTwoFactor, refreshUser, logout, isRole, can, allowedModules, hasModule, isOrgLevel, branches, activeBranchId, setActiveBranch }}>
       {children}
     </AuthContext.Provider>
   );

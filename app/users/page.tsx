@@ -1,21 +1,31 @@
 'use client';
 import { useEffect, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
-import { Modal, Badge, EmptyState, Spinner, ConfirmDialog, toast } from '@/components/ui';
-import { Plus, Edit2, UserX, Shield, Trash2, Download } from 'lucide-react';
+import { Modal, Badge, EmptyState, Spinner, ConfirmDialog, RowActions, toast } from '@/components/ui';
+import { Plus, Shield, Download } from 'lucide-react';
 import api from '@/lib/api';
 import ResponsiveTable from '@/components/ui/ResponsiveTable';
-import { PAGE_CATALOG, ACTION_GROUPS, pageKey, effectivePageKeys, buildPermissions } from '@/lib/pagePermissions';
+import { PAGE_CATALOG, pageKey, effectivePageKeys, buildPermissions } from '@/lib/pagePermissions';
+import { AREAS, RIGHTS, SPECIAL_RIGHTS, ALL_RIGHT_KEYS, rightKey, rightsForBuilder, storedRights } from '@/lib/rights';
 
 // Pages grouped for the role builder (pages open to everyone are not offered).
 const PAGE_GROUPS = Object.entries(
   PAGE_CATALOG.filter(p => !p.always).reduce<Record<string, typeof PAGE_CATALOG>>((acc, p) => { (acc[p.group] ||= []).push(p); return acc; }, {}),
 ).map(([group, pages]) => ({ group, perms: pages.map(p => ({ key: pageKey(p.href), label: p.label })) }));
-const ACTION_BUILDER_GROUP = { group: 'Actions', title: 'Actions inside pages', perms: ACTION_GROUPS.flatMap(g => g.perms.map(p => ({ key: p.key, label: `${g.group}: ${p.label}` }))) };
-const BUILDER_GROUPS = [...PAGE_GROUPS.map(g => ({ ...g, title: g.group })), ACTION_BUILDER_GROUP];
-const ACTION_KEYS = ACTION_GROUPS.flatMap(g => g.perms.map(p => p.key));
+const BUILDER_GROUPS = PAGE_GROUPS.map(g => ({ ...g, title: g.group }));
+const RIGHT_KEYS = [...ALL_RIGHT_KEYS, ...SPECIAL_RIGHTS.map(s => s.key)];
 /** A stored role (old or new) -> the keys the builder shows ticked. */
-const toBuilder = (perms: string[]) => [...effectivePageKeys(perms), ...perms.filter(k => ACTION_KEYS.includes(k))];
+const toBuilder = (perms: string[]) => [...effectivePageKeys(perms), ...rightsForBuilder(perms)];
+const RIGHT_LABEL = { create: 'Create', edit: 'Edit', delete: 'Delete' } as const;
+
+/** A role's keys in words: how many pages, and what it may change where. */
+function roleSummary(perms: string[]) {
+  const ticked = rightsForBuilder(perms);
+  const pages = effectivePageKeys(perms).length;
+  const areas = AREAS.map(a => ({ label: a.label, rights: RIGHTS.filter(r => ticked.includes(rightKey(a.key, r))) })).filter(a => a.rights.length);
+  const special = SPECIAL_RIGHTS.filter(s => ticked.includes(s.key)).map(s => s.label);
+  return { pages, areas, special };
+}
 
 // ── Preset role templates ─────────────────────────────────────────────────────
 const ROLE_TEMPLATES = [
@@ -160,6 +170,13 @@ export default function UsersPage() {
     } catch (e: any) { toast.error(e.response?.data?.message || 'Something went wrong'); }
     finally { setUserSaving(false); }
   };
+  const reactivateUser = async (u: { id: string; name: string }) => {
+    try {
+      await api.put(`/users/${u.id}`, { is_active: true });
+      toast.success(`${u.name} can sign in again`);
+      load();
+    } catch (e) { toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not reactivate the user'); }
+  };
   const deactivateUser = async (id: string) => {
     await api.delete(`/users/${id}`);
     toast.success('User deactivated');
@@ -190,7 +207,7 @@ export default function UsersPage() {
         name: roleForm.name,
         permissions: buildPermissions(
           roleForm.permissions.filter(k => k.startsWith('page:')),
-          roleForm.permissions.filter(k => ACTION_KEYS.includes(k)),
+          storedRights(roleForm.permissions.filter(k => RIGHT_KEYS.includes(k))),
         ),
       };
       if (roleModal === 'edit' && selectedRole) {
@@ -287,10 +304,9 @@ export default function UsersPage() {
                       <span className="text-gray-500 text-xs">{branch ? branch.name : <span className="text-gray-300">Company-wide</span>}</span>,
                       <Badge status={u.is_active ? 'active' : 'inactive'} />,
                       <span className="text-gray-400 text-xs">{new Date(u.created_at).toLocaleDateString()}</span>,
-                      <div className="flex gap-2">
-                        <button onClick={() => openEditUser(u)} className="p-1.5 hover:bg-gray-100 rounded text-gray-600"><Edit2 className="w-4 h-4" /></button>
-                        {u.is_active && <button onClick={() => setConfirmUser(u)} className="p-1.5 hover:bg-red-50 rounded text-red-500"><UserX className="w-4 h-4" /></button>}
-                      </div>,
+                      <RowActions key="actions" label={u.name} onEdit={() => openEditUser(u)}
+                        onDelete={u.is_active ? () => setConfirmUser(u) : undefined} deleteTitle="Deactivate"
+                        onRestore={!u.is_active ? () => reactivateUser(u) : undefined} />,
                     ];
                   }}
                 />
@@ -342,17 +358,29 @@ export default function UsersPage() {
                           </div>
                         </div>
                         <div className="flex gap-1">
-                          <button onClick={() => openEditRole(role)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500"><Edit2 className="w-4 h-4" /></button>
-                          <button onClick={() => setConfirmRole(role)} className="p-1.5 hover:bg-red-50 rounded text-red-400"><Trash2 className="w-4 h-4" /></button>
+                          <RowActions label={role.name} onEdit={() => openEditRole(role)} onDelete={() => setConfirmRole(role)} />
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-1">
-                        {role.permissions.length === 0
-                          ? <span className="text-xs text-gray-400">No permissions assigned</span>
-                          : role.permissions.map((p: string) => (
-                            <span key={p} className="text-[11px] bg-[#0D3B6E]/8 text-[#0D3B6E] px-2 py-0.5 rounded-full font-medium">{p}</span>
-                          ))}
-                      </div>
+                      {(() => {
+                        const sum = roleSummary(role.permissions || []);
+                        return (
+                          <div className="space-y-1.5 text-xs">
+                            <div className="text-gray-500">{sum.pages === 0 ? 'No pages' : `Opens ${sum.pages} page${sum.pages !== 1 ? 's' : ''}`}</div>
+                            {sum.areas.length === 0 && sum.special.length === 0
+                              ? <div className="text-gray-400">View only: cannot change anything</div>
+                              : (
+                                <div className="flex flex-wrap gap-1">
+                                  {sum.areas.map(a => (
+                                    <span key={a.label} className="bg-[#0D3B6E]/8 text-[#0D3B6E] px-2 py-0.5 rounded-full font-medium">
+                                      {a.label}: {a.rights.map(r => RIGHT_LABEL[r].toLowerCase()).join(', ')}
+                                    </span>
+                                  ))}
+                                  {sum.special.map(l => <span key={l} className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-medium">{l}</span>)}
+                                </div>
+                              )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}
@@ -492,8 +520,46 @@ export default function UsersPage() {
             </div>
           </div>
 
-          <div className="text-xs text-gray-400 pt-1">
-            {roleForm.permissions.length} item{roleForm.permissions.length !== 1 ? 's' : ''} selected
+          <div>
+            <label className="form-label mb-1">What they can change</label>
+            <p className="text-xs text-gray-400 mb-3">Leave a row empty to let them look but not change anything there. The owner can always do everything.</p>
+            <div className="border border-gray-100 rounded-xl overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-xs text-gray-500">
+                  <tr>
+                    <th className="text-left font-semibold px-4 py-2">Area</th>
+                    {RIGHTS.map(r => <th key={r} className="font-semibold px-2 py-2 w-16 text-center">{RIGHT_LABEL[r]}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {AREAS.map(a => (
+                    <tr key={a.key}>
+                      <td className="px-4 py-2">
+                        <div className="font-medium text-gray-700">{a.label}</div>
+                        <div className="text-xs text-gray-400">{a.hint}</div>
+                      </td>
+                      {RIGHTS.map(r => {
+                        const k = rightKey(a.key, r);
+                        return (
+                          <td key={r} className="px-2 py-2 text-center">
+                            <input type="checkbox" className="w-4 h-4 text-[#0D3B6E] rounded" checked={roleForm.permissions.includes(k)}
+                              onChange={() => togglePerm(k)} aria-label={`${a.label}: ${RIGHT_LABEL[r]}`} />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 px-4 py-2.5 bg-gray-50 border-t border-gray-100">
+                {SPECIAL_RIGHTS.map(sr => (
+                  <label key={sr.key} className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                    <input type="checkbox" className="w-4 h-4 text-[#0D3B6E] rounded" checked={roleForm.permissions.includes(sr.key)} onChange={() => togglePerm(sr.key)} />
+                    {sr.label}
+                  </label>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
         <div className="flex gap-3 justify-end mt-6">

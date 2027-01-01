@@ -144,15 +144,15 @@ export function Spinner() {
 }
 
 // ── CONFIRM DIALOG ────────────────────────────────────────────────────────────
-interface ConfirmProps { open: boolean; onClose: () => void; onConfirm: () => void; title: string; message: string; danger?: boolean; }
-export function ConfirmDialog({ open, onClose, onConfirm, title, message, danger }: ConfirmProps) {
+interface ConfirmProps { open: boolean; onClose: () => void; onConfirm: () => void; title: string; message: string; danger?: boolean; confirmLabel?: string; }
+export function ConfirmDialog({ open, onClose, onConfirm, title, message, danger, confirmLabel = 'Confirm' }: ConfirmProps) {
   if (!open) return null;
   return (
     <Modal open={open} onClose={onClose} title={title} size="sm">
       <p className="text-gray-600 text-sm mb-6">{message}</p>
       <div className="flex gap-3 justify-end">
         <button onClick={onClose} className="btn-secondary">Cancel</button>
-        <button onClick={() => { onConfirm(); onClose(); }} className={danger ? 'btn-danger' : 'btn-primary'}>Confirm</button>
+        <button onClick={() => { onConfirm(); onClose(); }} className={danger ? 'btn-danger' : 'btn-primary'}>{confirmLabel}</button>
       </div>
     </Modal>
   );
@@ -160,3 +160,4 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, message, danger
 
 // ── RESPONSIVE TABLE ──────────────────────────────────────────────────────────
 export { default as ResponsiveTable } from './ResponsiveTable';
+export { default as RowActions } from './RowActions';

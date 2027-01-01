@@ -3,7 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { toast } from '@/components/ui';
+import ShareServicesPage from '@/components/services/ShareServicesPage';
+import { toast, Modal, ConfirmDialog } from '@/components/ui';
+import RowActions from '@/components/ui/RowActions';
 import {
   RefreshCw, FileText, ClipboardList, ExternalLink, Copy, Filter, Clock, Hammer, AlertTriangle,
 } from 'lucide-react';
@@ -62,7 +64,12 @@ const label = (s: string) => (s || '').replace(/_/g, ' ').replace(/\b\w/g, c => 
 const money = (n: number) => `GHS ${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function ServiceRequestsPage() {
-  const { user } = useAuth();
+  const { user, tenant, can } = useAuth();
+  const mayEdit = can('orders', 'edit', ['branch_manager', 'sales_staff']);
+  const mayDelete = can('orders', 'delete', ['branch_manager']);
+  const [editing, setEditing] = useState<Req | null>(null);
+  const [editForm, setEditForm] = useState({ customer_name: '', customer_phone: '', customer_email: '', notes: '', specs: {} as Record<string, string> });
+  const [removing, setRemoving] = useState<Req | null>(null);
   const [rows, setRows] = useState<Req[]>([]);
   const [profiles, setProfiles] = useState<TypeProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -119,6 +126,46 @@ export default function ServiceRequestsPage() {
     } finally { setBusy(false); }
   };
 
+  const openEdit = (r: Req) => {
+    setEditing(r);
+    setEditForm({
+      customer_name: r.customer_name, customer_phone: r.customer_phone, customer_email: r.customer_email || '', notes: r.notes || '',
+      specs: Object.fromEntries(r.items.map(i => [String(i._id), i.spec || ''])),
+    });
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    setBusy(true);
+    try {
+      await api.put(`/service-requests/${editing.id}`, {
+        customer_name: editForm.customer_name, customer_phone: editForm.customer_phone,
+        customer_email: editForm.customer_email, notes: editForm.notes,
+        specs: Object.entries(editForm.specs).map(([id, spec]) => ({ id, spec })),
+      });
+      await load();
+      setEditing(null);
+      toast.success('Request updated');
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not save the request');
+    } finally { setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (!removing) return;
+    try {
+      const r = await api.delete(`/service-requests/${removing.id}`);
+      if (open === removing.id) setOpen(null);
+      await load();
+      toast.success(r.data?.message || 'Request deleted');
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not delete the request');
+    } finally { setRemoving(null); }
+  };
+
+  /** Deleting is for requests nobody has committed to yet. */
+  const deletable = (r: Req) => r.payment_status !== 'paid' && !r.job_id && r.quote_status !== 'accepted';
+
   const moveTo = async (r: Req, stage: string) => {
     try {
       await api.patch(`/service-requests/${r.id}/stage`, { stage });
@@ -150,6 +197,11 @@ export default function ServiceRequestsPage() {
       allowedRoles={['platform_admin', 'business_owner', 'branch_manager', 'sales_staff']}
     >
       <div className="space-y-5">
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-500">Clients send requests from your services page. Share its link or QR code to get more.</p>
+          <ShareServicesPage slug={tenant?.slug} businessName={tenant?.business_name} />
+        </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
@@ -201,8 +253,9 @@ export default function ServiceRequestsPage() {
               const draftTotal = r.items.reduce((s, i) => s + (parseFloat(draft[String(i._id)]) || 0) * i.quantity, 0);
               return (
                 <div key={r.id} className="card !p-0 overflow-hidden">
+                  <div className="flex items-start hover:bg-gray-50 transition-colors">
                   <button type="button" onClick={() => openRow(r)}
-                    className="w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors">
+                    className="flex-1 min-w-0 text-left px-4 py-3">
                     <div className="flex items-start gap-3 flex-wrap">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -231,6 +284,11 @@ export default function ServiceRequestsPage() {
                       </div>
                     </div>
                   </button>
+                  <div className="pr-3 pt-3">
+                    <RowActions label={r.order_number} canEdit={mayEdit} canDelete={mayDelete && deletable(r)}
+                      onEdit={() => openEdit(r)} onDelete={() => setRemoving(r)} />
+                  </div>
+                  </div>
 
                   {isOpen && (
                     <div className="border-t border-gray-100 px-4 py-4 bg-gray-50/60 space-y-4">
@@ -345,6 +403,35 @@ export default function ServiceRequestsPage() {
           </div>
         )}
       </div>
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={`Edit request ${editing?.order_number || ''}`} size="lg">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2"><label className="form-label" htmlFor="sr-name">Client name *</label><input id="sr-name" className="form-input" value={editForm.customer_name} onChange={e => setEditForm({ ...editForm, customer_name: e.target.value })} /></div>
+          <div><label className="form-label" htmlFor="sr-phone">Phone *</label><input id="sr-phone" className="form-input" inputMode="tel" value={editForm.customer_phone} onChange={e => setEditForm({ ...editForm, customer_phone: e.target.value })} /></div>
+          <div><label className="form-label" htmlFor="sr-email">Email</label><input id="sr-email" type="email" className="form-input" value={editForm.customer_email} onChange={e => setEditForm({ ...editForm, customer_email: e.target.value })} /></div>
+          <div className="sm:col-span-2"><label className="form-label" htmlFor="sr-notes">Notes</label><textarea id="sr-notes" rows={3} className="form-input" value={editForm.notes} onChange={e => setEditForm({ ...editForm, notes: e.target.value })} /></div>
+        </div>
+        {editing && editing.items.length > 0 && (
+          <div className="mt-4 space-y-3">
+            <p className="form-label">Details for each service</p>
+            {editing.items.map(i => (
+              <div key={String(i._id)}>
+                <label className="text-xs text-gray-600" htmlFor={`sr-spec-${i._id}`}>{i.quantity} × {i.product_name}</label>
+                <input id={`sr-spec-${i._id}`} className="form-input" value={editForm.specs[String(i._id)] || ''}
+                  onChange={e => setEditForm({ ...editForm, specs: { ...editForm.specs, [String(i._id)]: e.target.value } })} />
+              </div>
+            ))}
+            <p className="text-xs text-gray-500">Prices are set in the quote, so the client always sees what they agree to.</p>
+          </div>
+        )}
+        <div className="flex justify-end gap-3 mt-6">
+          <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+          <button type="button" className="btn-primary" onClick={saveEdit} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+        </div>
+      </Modal>
+
+      <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} onConfirm={remove} danger confirmLabel="Delete"
+        title={`Delete ${removing?.order_number || 'this request'}?`}
+        message={`The request from ${removing?.customer_name || 'this client'} is removed for good, with its tracking link. Use this for tests, duplicates and spam; to turn down real work, move it to Cancelled.`} />
     </AppLayout>
   );
 }

@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
-import { Modal, Badge, EmptyState, Spinner, ConfirmDialog, toast } from '@/components/ui';
-import { Plus, Search, User, TrendingUp, MessageSquare, ArrowRight, Target, Users, Phone, Mail, MessageCircle, Video, Upload, Download, Edit2, Trash2, Send } from 'lucide-react';
+import { Modal, Badge, EmptyState, Spinner, ConfirmDialog, RowActions, toast } from '@/components/ui';
+import { useAuth } from '@/lib/auth';
+import { Plus, Search, User, TrendingUp, MessageSquare, ArrowRight, Target, Users, Phone, Mail, MessageCircle, Video, Upload, Download, Trash2, Send } from 'lucide-react';
 import api, { apiCache } from '@/lib/api';
 import ResponsiveTable from '@/components/ui/ResponsiveTable';
 
@@ -32,7 +33,21 @@ const STAGE_COLORS: Record<string,string> = {
   proposal:'bg-yellow-100 text-yellow-800', negotiation:'bg-orange-100 text-orange-800', won:'bg-green-100 text-green-800', lost:'bg-red-100 text-red-800'
 };
 
+type ApiError = { response?: { data?: { message?: string } } };
+const errText = (e: unknown, fallback: string) => (e as ApiError).response?.data?.message || fallback;
+type Pending = { kind: 'lead' | 'contact'; id: string; label: string };
+
 export default function CRMPage() {
+  const { can } = useAuth();
+  // Built-in sales staff could always change customers; custom roles go by their Customers rights.
+  const SALES = ['sales_staff'];
+  const mayAdd = can('crm', 'create', SALES);
+  const mayEdit = can('crm', 'edit', SALES);
+  const mayDelete = can('crm', 'delete', SALES);
+  const [custStatus, setCustStatus] = useState<'active' | 'archived' | 'all'>('active');
+  const [editingLeadId, setEditingLeadId] = useState<string | null>(null);
+  const [editingContactId, setEditingContactId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Pending | null>(null);
   const [tab, setTab] = useState<'customers'|'leads'|'contacts'>('customers');
   const [customers, setCustomers] = useState<any[]>(() => apiCache.get('/customers') || []);
   const [leads, setLeads] = useState<any[]>(() => apiCache.get('/leads') || []);
@@ -64,7 +79,7 @@ export default function CRMPage() {
     if (!silent) setLoading(true);
     try {
       const [c, l, u, p] = await Promise.all([
-        api.get('/customers').catch(()=>({data:{data:[]}})),
+        api.get('/customers?status=all').catch(()=>({data:{data:[]}})),
         api.get('/leads').catch(()=>({data:{data:[]}})),
         api.get('/users').catch(()=>({data:{data:[]}})),
         api.get('/products?is_active=true').catch(()=>({data:{data:[]}})),
@@ -96,7 +111,10 @@ export default function CRMPage() {
     }
   }, [tab]);
 
-  const filteredCustomers = customers.filter(c => !search || c.name.toLowerCase().includes(search.toLowerCase()) || c.company?.toLowerCase().includes(search.toLowerCase()));
+  // Pickers offer active customers; the Customers tab can show archived ones too.
+  const activeCustomers = customers.filter(c => c.is_active !== false);
+  const archivedCount = customers.length - activeCustomers.length;
+  const filteredCustomers = customers.filter(c => custStatus === 'all' || (custStatus === 'archived' ? c.is_active === false : c.is_active !== false)).filter(c => !search || c.name.toLowerCase().includes(search.toLowerCase()) || c.company?.toLowerCase().includes(search.toLowerCase()));
   const filteredLeads = leads.filter(l => (!search || l.title.toLowerCase().includes(search.toLowerCase())) && (!filterStage || l.stage===filterStage));
 
   const saveCustomer = async () => {
@@ -119,12 +137,56 @@ export default function CRMPage() {
 
   const deleteCustomers = async (ids: string[]) => {
     try {
-      if (ids.length === 1) await api.delete(`/customers/${ids[0]}`);
-      else await api.post('/customers/bulk-delete', { ids });
-      toast.success(`${ids.length} customer${ids.length>1?'s':''} deleted`);
+      let msg: string;
+      if (ids.length === 1) {
+        const r = await api.delete(`/customers/${ids[0]}`);
+        msg = r.data.message || 'Customer deleted';
+      } else {
+        const r = await api.post('/customers/bulk-delete', { ids });
+        const { deleted = 0, archived = 0 } = r.data.data || {};
+        msg = [deleted ? `${deleted} deleted` : '', archived ? `${archived} archived because they have history` : ''].filter(Boolean).join(', ') || 'Nothing changed';
+      }
       setSelected(sel => sel.filter(id => !ids.includes(id)));
-      apiCache.invalidate('/customers'); load(true);
-    } catch(e:any) { toast.error(e.response?.data?.message || 'Could not delete'); }
+      apiCache.invalidate('/customers'); await load(true);
+      toast.success(msg);
+    } catch(e) { toast.error(errText(e, 'Could not delete')); }
+  };
+
+  const restoreCustomer = async (c: { id: string; name: string }) => {
+    try {
+      await api.patch(`/customers/${c.id}/restore`);
+      apiCache.invalidate('/customers'); await load(true);
+      toast.success(`${c.name} restored`);
+    } catch(e) { toast.error(errText(e, 'Could not restore')); }
+  };
+
+  const openLead = (lead?: any) => {
+    setEditingLeadId(lead ? lead.id : null);
+    setLeadForm(lead ? {
+      customer_id: String(lead.customer_id?._id || lead.customer_id?.id || lead.customer_id || ''), title: lead.title || '', stage: lead.stage || 'new',
+      value: lead.value ? String(lead.value) : '', assigned_to: String(lead.assigned_to?._id || lead.assigned_to?.id || lead.assigned_to || ''),
+      notes: lead.notes || '', next_followup: lead.next_followup ? new Date(lead.next_followup).toISOString().slice(0, 16) : '',
+    } : { customer_id:'', title:'', stage:'new', value:'', assigned_to:'', notes:'', next_followup:'' });
+    setError(''); setModal('add_lead');
+  };
+
+  const openContact = (c?: any) => {
+    setEditingContactId(c ? c.id : null);
+    setContactForm(c ? {
+      customer_id: String(c.customer_id?._id || c.customer_id?.id || c.customer_id || ''), type: c.type || 'call', notes: c.notes || '',
+      contact_date: c.contact_date ? new Date(c.contact_date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0], subject: '',
+    } : { customer_id:'', type:'call', notes:'', contact_date: new Date().toISOString().split('T')[0], subject:'' });
+    setError(''); setModal('add_contact');
+  };
+
+  const confirmPending = async () => {
+    if (!pendingDelete) return;
+    const { kind, id } = pendingDelete;
+    try {
+      if (kind === 'lead') { await api.delete(`/leads/${id}`); apiCache.invalidate('/leads'); await load(true); toast.success('Lead deleted'); }
+      else { await api.delete(`/contact-history/${id}`); apiCache.invalidate('/contact-history'); await loadContacts(true); toast.success('Entry deleted'); }
+    } catch (e) { toast.error(errText(e, 'Could not delete')); }
+    finally { setPendingDelete(null); }
   };
 
   const downloadTemplate = () => {
@@ -173,15 +235,23 @@ export default function CRMPage() {
 
   const saveLead = async () => {
     setSaving(true); setError('');
-    try { await api.post('/leads', leadForm); apiCache.invalidate('/leads'); setModal(null); load(); }
-    catch(e:any) { toast.error(e.response?.data?.message || 'Something went wrong'); }
+    try {
+      if (editingLeadId) await api.patch(`/leads/${editingLeadId}`, leadForm); else await api.post('/leads', leadForm);
+      apiCache.invalidate('/leads'); await load(true); setModal(null);
+      toast.success(editingLeadId ? 'Lead updated' : 'Lead added');
+    }
+    catch(e) { toast.error(errText(e, 'Something went wrong')); }
     finally { setSaving(false); }
   };
 
   const saveContact = async () => {
     setSaving(true); setError('');
-    try { await api.post('/contact-history', contactForm); apiCache.invalidate('/contact-history'); setModal(null); loadContacts(); }
-    catch(e:any) { toast.error(e.response?.data?.message || 'Something went wrong'); }
+    try {
+      if (editingContactId) await api.put(`/contact-history/${editingContactId}`, contactForm); else await api.post('/contact-history', contactForm);
+      apiCache.invalidate('/contact-history'); await loadContacts(true); setModal(null);
+      toast.success(editingContactId ? 'Entry updated' : 'Contact logged');
+    }
+    catch(e) { toast.error(errText(e, 'Something went wrong')); }
     finally { setSaving(false); }
   };
 
@@ -198,16 +268,19 @@ export default function CRMPage() {
 
   const openConvert = (lead: any) => {
     setSelectedLead(lead);
-    const cust = customers.find(c => c.id === lead.customer_id);
+    const custId = String(lead.customer_id?._id || lead.customer_id?.id || lead.customer_id || '');
+    const cust = customers.find(c => String(c.id || c._id) === custId);
     setConvertForm({ customer_name: cust?.name||lead.title, customer_email: cust?.email||'', customer_phone: cust?.phone||'', delivery_address: cust?.address||'', items:[{product_id:'',quantity:1}] });
     setError(''); setModal('convert_lead');
   };
 
-  const updateLeadStage = async (id: number, stage: string) => {
-    await api.patch(`/leads/${id}`, { stage }).catch(()=>{});
-    apiCache.invalidate('/leads');
-    toast.success('Updated successfully');
-    load();
+  const updateLeadStage = async (id: string, stage: string) => {
+    try {
+      await api.patch(`/leads/${id}`, { stage });
+      apiCache.invalidate('/leads');
+      await load(true);
+      toast.success('Stage updated');
+    } catch (e) { toast.error(errText(e, 'Could not change the stage')); }
   };
 
   const totalPipelineValue = leads.filter(l=>!['won','lost'].includes(l.stage)).reduce((s,l)=>s+parseFloat(l.value||0),0);
@@ -218,7 +291,7 @@ export default function CRMPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
         <div className="card py-3 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#0D3B6E]/8 flex items-center justify-center"><User className="w-5 h-5 text-[#0D3B6E]"/></div>
-          <div><div className="text-xl font-bold">{customers.length}</div><div className="text-xs text-gray-500">Total Customers</div></div>
+          <div><div className="text-xl font-bold">{activeCustomers.length}</div><div className="text-xs text-gray-500">Total Customers</div></div>
         </div>
         <div className="card py-3 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#0D3B6E]/8 flex items-center justify-center"><TrendingUp className="w-5 h-5 text-[#0D3B6E]"/></div>
@@ -236,10 +309,10 @@ export default function CRMPage() {
           <button key={t} onClick={() => setTab(t as any)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 w-full sm:w-auto ${tab===t?'bg-[#0D3B6E] text-white':'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'}`}>{icon}{l}</button>
         ))}
         <div className="sm:ml-auto flex gap-2 w-full sm:w-auto">
-          {tab==='customers' && <button className="btn-secondary w-full sm:w-auto" onClick={() => { setImportRows([]); setImportResult(null); setModal('import_customers'); }}><Upload className="w-4 h-4"/>Import CSV</button>}
-          {tab==='customers' && <button className="btn-primary w-full sm:w-auto" onClick={() => { setCustForm({name:'',email:'',phone:'',company:'',address:'',segment:'general',notes:''}); setError(''); setModal('add_customer'); }}><Plus className="w-4 h-4"/>Add Customer</button>}
-          {tab==='leads' && <button className="btn-primary w-full sm:w-auto" onClick={() => { setLeadForm({customer_id:'',title:'',stage:'new',value:'',assigned_to:'',notes:'',next_followup:''}); setError(''); setModal('add_lead'); }}><Plus className="w-4 h-4"/>Add Lead</button>}
-          {tab==='contacts' && <button className="btn-primary w-full sm:w-auto" onClick={() => { setContactForm({customer_id:'',type:'call',notes:'',contact_date:new Date().toISOString().split('T')[0],subject:''}); setError(''); setModal('add_contact'); }}><MessageSquare className="w-4 h-4"/>Log Contact</button>}
+          {tab==='customers' && mayAdd && <button className="btn-secondary w-full sm:w-auto" onClick={() => { setImportRows([]); setImportResult(null); setModal('import_customers'); }}><Upload className="w-4 h-4"/>Import CSV</button>}
+          {tab==='customers' && mayAdd && <button className="btn-primary w-full sm:w-auto" onClick={() => { setCustForm({name:'',email:'',phone:'',company:'',address:'',segment:'general',notes:''}); setError(''); setModal('add_customer'); }}><Plus className="w-4 h-4"/>Add Customer</button>}
+          {tab==='leads' && mayAdd && <button className="btn-primary w-full sm:w-auto" onClick={() => openLead()}><Plus className="w-4 h-4"/>Add Lead</button>}
+          {tab==='contacts' && mayAdd && <button className="btn-primary w-full sm:w-auto" onClick={() => openContact()}><MessageSquare className="w-4 h-4"/>Log Contact</button>}
         </div>
       </div>
 
@@ -249,6 +322,13 @@ export default function CRMPage() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input className="form-input pl-9" placeholder={tab==='customers'?'Search customers…':'Search leads…'} value={search} onChange={e => setSearch(e.target.value)} />
         </div>
+        {tab==='customers' && (archivedCount > 0 || custStatus !== 'active') && (
+          <select aria-label="Show customers" className="form-input w-full sm:w-auto" value={custStatus} onChange={e => { setCustStatus(e.target.value as typeof custStatus); setSelected([]); }}>
+            <option value="active">Active customers</option>
+            <option value="archived">Archived customers ({archivedCount})</option>
+            <option value="all">All customers</option>
+          </select>
+        )}
         {tab==='leads' && (
           <select className="form-input w-full sm:w-auto" value={filterStage} onChange={e => setFilterStage(e.target.value)}>
             <option value="">All Stages</option>
@@ -262,13 +342,16 @@ export default function CRMPage() {
         <div className="card p-0 overflow-hidden">
           {loading ? <Spinner /> : contacts.length===0 ? <EmptyState message="No contact history yet" icon={<MessageSquare className="w-8 h-8 text-gray-300"/>} /> : (
             <ResponsiveTable
-              headers={['Customer','Type','Notes','Date']}
+              headers={['Customer','Type','Notes','Date','']}
               data={contacts}
               renderRow={(c) => [
                 <span className="font-medium">{c.customer_name||'—'}</span>,
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#0D3B6E]/8 text-[#0D3B6E] capitalize">{c.type}</span>,
                 <span className="text-gray-500 max-w-xs truncate">{c.notes||'—'}</span>,
-                <span className="text-gray-400 text-xs">{new Date(c.contact_date).toLocaleDateString()}</span>
+                <span className="text-gray-400 text-xs">{new Date(c.contact_date).toLocaleDateString()}</span>,
+                <RowActions label={`${c.type} with ${c.customer_name || 'customer'} on ${new Date(c.contact_date).toLocaleDateString()}`} canEdit={mayEdit} canDelete={mayDelete}
+                  onEdit={() => openContact(c)}
+                  onDelete={() => setPendingDelete({ kind: 'contact', id: c.id, label: `this ${c.type} with ${c.customer_name || 'the customer'}` })} />
               ]}
             />
           )}
@@ -281,12 +364,12 @@ export default function CRMPage() {
           <span className="font-medium text-[#0D3B6E]">{selected.length} selected</span>
           <button className="btn-secondary ml-auto" onClick={() => setSelected(filteredCustomers.length===selected.length ? [] : filteredCustomers.map(c => c.id))}>{filteredCustomers.length===selected.length?'Clear':'Select all'}</button>
           <button className="btn-secondary" onClick={() => openSms(customers.filter(c => selected.includes(c.id)))}><Send className="w-4 h-4"/>Send SMS</button>
-          <button className="btn-danger" onClick={() => setConfirmDelete(selected)}><Trash2 className="w-4 h-4"/>Delete</button>
+          {mayDelete && custStatus !== 'archived' && <button className="btn-danger" onClick={() => setConfirmDelete(selected)}><Trash2 className="w-4 h-4"/>Delete</button>}
         </div>
       )}
       {tab==='customers' && (
         <div className="card p-0 overflow-hidden">
-          {loading ? <Spinner /> : filteredCustomers.length===0 ? <EmptyState message="No customers yet" icon={<Users className="w-8 h-8 text-gray-300"/>} /> : (
+          {loading ? <Spinner /> : filteredCustomers.length===0 ? <EmptyState message={custStatus === 'archived' ? 'No archived customers' : 'No customers yet'} icon={<Users className="w-8 h-8 text-gray-300"/>} /> : (
             <ResponsiveTable
               headers={[' ','Name','Company','Email','Phone','Segment','Since','Actions']}
               data={filteredCustomers}
@@ -298,11 +381,14 @@ export default function CRMPage() {
                 <span className="text-gray-500">{c.phone||'—'}</span>,
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#0D3B6E]/8 text-[#0D3B6E] capitalize">{c.segment}</span>,
                 <span className="text-gray-400 text-xs">{new Date(c.created_at).toLocaleDateString()}</span>,
-                <div className="flex gap-1 justify-end">
-                  <button title="Send SMS" onClick={() => openSms([c])} className="p-1.5 hover:bg-green-50 rounded text-green-600"><MessageCircle className="w-4 h-4"/></button>
-                  <button title="Edit" onClick={() => openEditCustomer(c)} className="p-1.5 hover:bg-gray-100 rounded text-[#0D3B6E]"><Edit2 className="w-4 h-4"/></button>
-                  <button title="Delete" onClick={() => setConfirmDelete([c.id])} className="p-1.5 hover:bg-red-50 rounded text-red-600"><Trash2 className="w-4 h-4"/></button>
-                </div>
+                c.is_active === false ? (
+                  <RowActions label={c.name} canEdit={mayEdit} onRestore={() => restoreCustomer(c)} />
+                ) : (
+                  <RowActions label={c.name} canEdit={mayEdit} canDelete={mayDelete}
+                    onEdit={() => openEditCustomer(c)} onDelete={() => setConfirmDelete([c.id])}>
+                    <button title="Send SMS" aria-label={`Send SMS to ${c.name}`} onClick={() => openSms([c])} className="p-1.5 hover:bg-green-50 rounded-lg text-green-600"><MessageCircle className="w-4 h-4"/></button>
+                  </RowActions>
+                )
               ]}
             />
           )}
@@ -326,14 +412,18 @@ export default function CRMPage() {
                       {stageLeads.length===0 && <div className="text-xs text-gray-400 text-center py-6">No leads</div>}
                       {stageLeads.map(lead => (
                         <div key={lead.id} className="bg-white rounded-lg p-3 shadow-sm border border-gray-100">
-                          <div className="font-medium text-sm text-gray-900 mb-1 truncate">{lead.title}</div>
+                          <div className="flex items-start justify-between gap-1 mb-1">
+                            <div className="font-medium text-sm text-gray-900 truncate">{lead.title}</div>
+                            <RowActions label={lead.title} canEdit={mayEdit} canDelete={mayDelete}
+                              onEdit={() => openLead(lead)} onDelete={() => setPendingDelete({ kind: 'lead', id: lead.id, label: `the lead "${lead.title}"` })} />
+                          </div>
                           <div className="text-xs text-gray-500 mb-2">{lead.customer_name||'—'}</div>
-                          {lead.value && <div className="text-xs font-semibold text-green-700 mb-2">GH₵ {parseFloat(lead.value).toFixed(0)}</div>}
+                          {Number(lead.value) > 0 && <div className="text-xs font-semibold text-green-700 mb-2">GH₵ {parseFloat(lead.value).toFixed(0)}</div>}
                           <div className="flex gap-1 mb-2">
-                            <select className="flex-1 text-xs border border-gray-200 rounded px-1 py-1 bg-gray-50" value={lead.stage} onChange={e => updateLeadStage(lead.id, e.target.value)}>
+                            <select aria-label={`Stage of ${lead.title}`} disabled={!mayEdit} className="flex-1 text-xs border border-gray-200 rounded px-1 py-1 bg-gray-50" value={lead.stage} onChange={e => updateLeadStage(lead.id, e.target.value)}>
                               {STAGES.map(s => <option key={s} value={s}>{s}</option>)}
                             </select>
-                            {!['won','lost'].includes(lead.stage) && (
+                            {!['won','lost'].includes(lead.stage) && mayAdd && (
                               <button onClick={() => openConvert(lead)} title="Convert to Order" className="p-1 hover:bg-green-50 rounded text-green-600 border border-gray-200">
                                 <ArrowRight className="w-3 h-3" />
                               </button>
@@ -351,14 +441,14 @@ export default function CRMPage() {
       )}
 
       {/* Log Contact Modal */}
-      <Modal open={modal==='add_contact'} onClose={() => setModal(null)} title="Log Contact" size="md">
+      <Modal open={modal==='add_contact'} onClose={() => setModal(null)} title={editingContactId ? 'Edit contact' : 'Log Contact'} size="md">
         {error && <div className="bg-red-50 text-red-700 px-3 py-2 rounded-lg text-sm mb-4">{error}</div>}
         <div className="space-y-4">
           <div>
             <label className="form-label">Customer</label>
             <select className="form-input" value={contactForm.customer_id} onChange={e => setContactForm({...contactForm, customer_id: e.target.value})}>
               <option value="">Select customer</option>
-              {customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` — ${c.company}` : ''}</option>)}
+              {activeCustomers.map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` — ${c.company}` : ''}</option>)}
             </select>
           </div>
           <div>
@@ -391,7 +481,7 @@ export default function CRMPage() {
         </div>
         <div className="flex gap-3 justify-end mt-6">
           <button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
-          <button className="btn-primary" onClick={saveContact} disabled={saving}>{saving ? 'Saving…' : 'Log Contact'}</button>
+          <button className="btn-primary" onClick={saveContact} disabled={saving}>{saving ? 'Saving…' : editingContactId ? 'Save changes' : 'Log Contact'}</button>
         </div>
       </Modal>
 
@@ -480,7 +570,8 @@ export default function CRMPage() {
         onClose={() => setConfirmDelete(null)}
         onConfirm={() => confirmDelete && deleteCustomers(confirmDelete)}
         title="Delete customers"
-        message={`Delete ${confirmDelete?.length||0} customer${(confirmDelete?.length||0)>1?'s':''}? This cannot be undone.`}
+        confirmLabel="Delete"
+        message={`Delete ${confirmDelete?.length||0} customer${(confirmDelete?.length||0)>1?'s':''}? A customer with orders, invoices, quotes or other history is archived instead, so those records keep their customer. You can restore archived customers later.`}
         danger
       />
 
@@ -509,14 +600,14 @@ export default function CRMPage() {
       </Modal>
 
       {/* Add Lead Modal */}
-      <Modal open={modal==='add_lead'} onClose={() => setModal(null)} title="Add Lead" size="md">
+      <Modal open={modal==='add_lead'} onClose={() => setModal(null)} title={editingLeadId ? 'Edit lead' : 'Add Lead'} size="md">
         {error && <div className="bg-red-50 text-red-700 px-3 py-2 rounded-lg text-sm mb-4">{error}</div>}
         <div className="space-y-3">
           <div><label className="form-label">Lead Title *</label><input className="form-input" value={leadForm.title} onChange={e => setLeadForm({...leadForm,title:e.target.value})} placeholder="e.g. Office furniture supply deal" /></div>
           <div><label className="form-label">Customer</label>
             <select className="form-input" value={leadForm.customer_id} onChange={e => setLeadForm({...leadForm,customer_id:e.target.value})}>
               <option value="">Select customer</option>
-              {customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.company?` — ${c.company}`:''}</option>)}
+              {activeCustomers.map(c => <option key={c.id} value={c.id}>{c.name}{c.company?` — ${c.company}`:''}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -540,9 +631,18 @@ export default function CRMPage() {
         </div>
         <div className="flex gap-3 justify-end mt-6">
           <button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
-          <button className="btn-primary" onClick={saveLead} disabled={saving}>{saving?'Saving…':'Add Lead'}</button>
+          <button className="btn-primary" onClick={saveLead} disabled={saving}>{saving?'Saving…':editingLeadId?'Save changes':'Add Lead'}</button>
         </div>
       </Modal>
+      <ConfirmDialog
+        open={!!pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={confirmPending}
+        title={pendingDelete?.kind === 'lead' ? 'Delete lead?' : 'Delete contact entry?'}
+        message={`Delete ${pendingDelete?.label || 'this'}? This cannot be undone.`}
+        confirmLabel="Delete"
+        danger
+      />
     </AppLayout>
   );
 }

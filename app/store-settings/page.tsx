@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
-import { Spinner, toast } from '@/components/ui';
+import { Spinner, toast, Modal, ConfirmDialog } from '@/components/ui';
+import RowActions from '@/components/ui/RowActions';
 import { ExternalLink, Save, Store, Truck, Megaphone, Tag, Plus, Trash2, Wallet, Star, QrCode, Download, Printer, Zap, ToggleLeft, ToggleRight, Palette, Image } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import api from '@/lib/api';
@@ -48,6 +49,9 @@ export default function StoreSettingsPage() {
   const [form, setForm] = useState<StorefrontSettings>({ ...DEFAULT_STOREFRONT_SETTINGS });
   const [coupons, setCoupons] = useState<any[]>([]);
   const [couponForm, setCouponForm] = useState({ code: '', discount_type: 'percent', discount_value: '10', min_order_amount: '0', max_uses: '0' });
+  type CouponEdit = { id: string; code: string; discount_type: string; discount_value: string; min_order_amount: string; max_uses: string; expires_at: string; is_active: boolean };
+  const [couponEdit, setCouponEdit] = useState<CouponEdit | null>(null);
+  const [couponRemoving, setCouponRemoving] = useState<{ id: string; code: string } | null>(null);
   const [promotions, setPromotions] = useState<any[]>([]);
   const [promoForm, setPromoForm] = useState({ name: '', discount_type: 'percent', discount_value: '10', applies_to: 'all', ends_at: '' });
   const [promoProducts, setPromoProducts] = useState<any[]>([]);
@@ -138,6 +142,24 @@ export default function StoreSettingsPage() {
       toast.success('Coupon created');
     } catch (e: any) {
       toast.error(e.response?.data?.message || 'Could not create coupon');
+    }
+  };
+
+  const saveCoupon = async (changes?: Partial<CouponEdit> & { id: string }) => {
+    const c = changes || couponEdit;
+    if (!c) return;
+    try {
+      const body = changes ? { is_active: changes.is_active } : {
+        code: couponEdit!.code, discount_type: couponEdit!.discount_type, discount_value: parseFloat(couponEdit!.discount_value),
+        min_order_amount: parseFloat(couponEdit!.min_order_amount) || 0, max_uses: parseInt(couponEdit!.max_uses, 10) || 0,
+        expires_at: couponEdit!.expires_at || null, is_active: couponEdit!.is_active,
+      };
+      const r = await api.put(`/coupons/${c.id}`, body);
+      setCoupons(prev => prev.map(x => (x.id || x._id) === c.id ? r.data.data : x));
+      if (!changes) setCouponEdit(null);
+      toast.success(changes ? (changes.is_active ? 'Coupon switched on' : 'Coupon switched off') : 'Coupon updated');
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not update coupon');
     }
   };
 
@@ -602,11 +624,18 @@ export default function StoreSettingsPage() {
                   {coupons.map(c => (
                     <div key={c.id || c._id} className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2 text-sm">
                       <div>
-                        <span className="font-mono font-bold">{c.code}</span>
+                        <span className={`font-mono font-bold ${c.is_active === false ? 'text-gray-400 line-through' : ''}`}>{c.code}</span>
                         <span className="text-gray-500 ml-2">{c.discount_type === 'percent' ? `${c.discount_value}%` : formatGhs(c.discount_value)} off</span>
                         {c.used_count > 0 && <span className="text-xs text-gray-400 ml-2">used {c.used_count}{c.max_uses ? `/${c.max_uses}` : ''}</span>}
                       </div>
-                      <button type="button" className="text-red-500 hover:text-red-700" onClick={() => deleteCoupon(c.id || c._id)}><Trash2 className="w-4 h-4" /></button>
+                      <RowActions label={`coupon ${c.code}`}
+                        onEdit={() => setCouponEdit({ id: c.id || c._id, code: c.code, discount_type: c.discount_type, discount_value: String(c.discount_value), min_order_amount: String(c.min_order_amount || 0), max_uses: String(c.max_uses || 0), expires_at: c.expires_at ? String(c.expires_at).slice(0, 10) : '', is_active: c.is_active !== false })}
+                        onDelete={() => setCouponRemoving({ id: c.id || c._id, code: c.code })}>
+                        <button type="button" onClick={() => saveCoupon({ id: c.id || c._id, is_active: c.is_active === false })}
+                          className="text-xs px-2 py-1 rounded-lg border border-gray-200 hover:bg-white" aria-label={`${c.is_active === false ? 'Switch on' : 'Switch off'} coupon ${c.code}`}>
+                          {c.is_active === false ? 'Off' : 'On'}
+                        </button>
+                      </RowActions>
                     </div>
                   ))}
                 </div>
@@ -932,6 +961,30 @@ export default function StoreSettingsPage() {
           </div>
         </div>
       )}
+      <Modal open={!!couponEdit} onClose={() => setCouponEdit(null)} title={`Edit coupon ${couponEdit?.code || ''}`} size="sm">
+        {couponEdit && (
+          <div className="space-y-3">
+            <div><label className="form-label" htmlFor="cp-code">Code</label><input id="cp-code" className="form-input font-mono uppercase" value={couponEdit.code} onChange={e => setCouponEdit({ ...couponEdit, code: e.target.value.toUpperCase() })} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className="form-label" htmlFor="cp-type">Type</label>
+                <select id="cp-type" className="form-input" value={couponEdit.discount_type} onChange={e => setCouponEdit({ ...couponEdit, discount_type: e.target.value })}>
+                  <option value="percent">Percent off</option><option value="fixed">Fixed amount (GH₵)</option>
+                </select></div>
+              <div><label className="form-label" htmlFor="cp-value">Discount</label><input id="cp-value" type="number" className="form-input" value={couponEdit.discount_value} onChange={e => setCouponEdit({ ...couponEdit, discount_value: e.target.value })} /></div>
+              <div><label className="form-label" htmlFor="cp-min">Min order (GH₵)</label><input id="cp-min" type="number" className="form-input" value={couponEdit.min_order_amount} onChange={e => setCouponEdit({ ...couponEdit, min_order_amount: e.target.value })} /></div>
+              <div><label className="form-label" htmlFor="cp-max">Max uses (0 = no limit)</label><input id="cp-max" type="number" className="form-input" value={couponEdit.max_uses} onChange={e => setCouponEdit({ ...couponEdit, max_uses: e.target.value })} /></div>
+            </div>
+            <div><label className="form-label" htmlFor="cp-exp">Expires</label><input id="cp-exp" type="date" className="form-input" value={couponEdit.expires_at} onChange={e => setCouponEdit({ ...couponEdit, expires_at: e.target.value })} /></div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={couponEdit.is_active} onChange={e => setCouponEdit({ ...couponEdit, is_active: e.target.checked })} />Customers can use it</label>
+            <div className="flex justify-end gap-3 pt-2">
+              <button type="button" className="btn-secondary" onClick={() => setCouponEdit(null)}>Cancel</button>
+              <button type="button" className="btn-primary" onClick={() => saveCoupon()}>Save changes</button>
+            </div>
+          </div>
+        )}
+      </Modal>
+      <ConfirmDialog open={!!couponRemoving} onClose={() => setCouponRemoving(null)} onConfirm={() => couponRemoving && deleteCoupon(couponRemoving.id)} danger confirmLabel="Delete"
+        title={`Delete coupon ${couponRemoving?.code || ''}?`} message="Customers will no longer be able to use it. To pause it instead, switch it off." />
     </AppLayout>
   );
 }

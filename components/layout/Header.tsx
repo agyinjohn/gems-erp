@@ -283,6 +283,13 @@ export default function Header({ title, subtitle, onMenuClick, sidebarCollapsed,
               </div>
               {/* Actions */}
               <div className="py-1">
+                {user?.role === 'business_owner' && (
+                  <Link href="/settings" onClick={() => setProfileOpen(false)}
+                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
+                    <Settings className="w-4 h-4 text-gray-400" />
+                    Company settings
+                  </Link>
+                )}
                 <button onClick={() => { setProfileOpen(false); setPwModal(true); }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
                   <KeyRound className="w-4 h-4 text-gray-400" />

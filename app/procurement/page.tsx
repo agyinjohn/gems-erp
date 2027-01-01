@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import AppLayout from '@/components/layout/AppLayout';
-import { Modal, Badge, EmptyState, Spinner, toast, ConfirmDialog } from '@/components/ui';
-import { Plus, Search, Eye, CheckCircle, Truck, ClipboardList, Building2, Edit2, Trash2, Send, CreditCard, Download, Printer, XCircle, Lightbulb } from 'lucide-react';
+import { Modal, Badge, EmptyState, Spinner, toast, ConfirmDialog, RowActions } from '@/components/ui';
+import { Plus, Search, Eye, CheckCircle, Truck, ClipboardList, Building2, Send, CreditCard, Download, Printer, XCircle, Lightbulb } from 'lucide-react';
 import SuggestedOrders from '@/components/procurement/SuggestedOrders';
 import api, { apiCache } from '@/lib/api';
 import ResponsiveTable from '@/components/ui/ResponsiveTable';
@@ -11,14 +11,24 @@ import PoPrintView from '@/components/procurement/PoPrintView';
 import PoConfirmModal, { PoConfirmAction } from '@/components/procurement/PoConfirmModal';
 import { printReport } from '@/lib/reportUtils';
 
+type ApiError = { response?: { data?: { message?: string } } };
+type Row = { id?: string; _id?: string; name?: string; po_number?: string; is_active?: boolean };
+const errText = (e: unknown, fallback: string) => (e as ApiError).response?.data?.message || fallback;
+
 const serialList = (text: string) => String(text || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
 
 export default function ProcurementPage() {
-  const { user, tenant } = useAuth();
+  const { user, tenant, can } = useAuth();
   const role = user?.role || '';
   const isWarehouseOnly = role === 'warehouse_staff';
-  const canManagePO = role === 'business_owner' || role === 'procurement_officer';
-  const canApprove = role === 'business_owner' || role === 'accountant';
+  // Who may change what: built-in roles as before, custom roles by their Procurement rights.
+  const BUYERS = ['procurement_officer'];
+  const mayCreate = can('procurement', 'create', BUYERS);
+  const mayEdit = can('procurement', 'edit', BUYERS);
+  const mayDelete = can('procurement', 'delete', BUYERS);
+  const canManagePO = mayCreate || mayEdit;
+  const canApprove = role === 'business_owner' || role === 'accountant'
+    || (role === 'custom' && (user?.permissions || []).includes('procurement.approve'));
   const canReceive = ['business_owner', 'warehouse_staff', 'procurement_officer'].includes(role);
   const canPay = ['business_owner', 'accountant', 'procurement_officer'].includes(role);
   const [pos, setPOs] = useState<any[]>(() => apiCache.get('/purchase-orders') || []);
@@ -53,8 +63,13 @@ export default function ProcurementPage() {
     details?: { label: string; value: string }[];
   } | null>(null);
   const [confirmSupplierId, setConfirmSupplierId] = useState<string | null>(null);
+  const [confirmDeletePo, setConfirmDeletePo] = useState<Row | null>(null);
+  const [supplierStatus, setSupplierStatus] = useState<'active' | 'archived' | 'all'>('active');
 
   const poId = (po: any) => po?.id || po?._id;
+  // The PO form picks from active suppliers; the Suppliers tab can show archived ones too.
+  const activeSuppliers = suppliers.filter((x: Row) => x.is_active !== false);
+  const shownSuppliers = suppliers.filter((x: Row) => supplierStatus === 'all' || (supplierStatus === 'archived' ? x.is_active === false : x.is_active !== false));
 
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -68,7 +83,7 @@ export default function ProcurementPage() {
 
       const [p, s, pr, b] = await Promise.all([
         api.get(poUrl).catch(() => ({ data: { data: [] } })),
-        isWarehouseOnly ? Promise.resolve({ data: { data: [] } }) : api.get('/suppliers').catch(() => ({ data: { data: [] } })),
+        isWarehouseOnly ? Promise.resolve({ data: { data: [] } }) : api.get('/suppliers?status=all').catch(() => ({ data: { data: [] } })),
         canManagePO ? api.get('/products?is_active=true').catch(() => ({ data: { data: [] } })) : Promise.resolve({ data: { data: [] } }),
         api.get('/branches').catch(() => ({ data: { data: [] } })),
       ]);
@@ -79,7 +94,7 @@ export default function ProcurementPage() {
       const branchData = Array.isArray(b.data.data) ? b.data.data.map((row: any) => ({ ...row, id: row.id || row._id })) : [];
       // only cache unfiltered PO list
       if (!statusFilter && !dateFrom && !dateTo && !branchFilter) apiCache.set('/purchase-orders', poData);
-      apiCache.set('/suppliers', supData);
+      apiCache.set('/suppliers', supData.filter((x: Row) => x.is_active !== false));
       apiCache.set('/products?is_active=true', prodData);
       apiCache.set('/branches', branchData);
       setPOs(poData); setSuppliers(supData); setProducts(prodData); setBranches(branchData);
@@ -130,7 +145,19 @@ export default function ProcurementPage() {
     finally { setSaving(false); }
   };
 
+  // The order form needs the product list; fetch it now if the first load skipped it.
+  const ensureProducts = async () => {
+    if (products.length) return;
+    try {
+      const r = await api.get('/products?is_active=true');
+      const rows = (Array.isArray(r.data.data) ? r.data.data : []).map((row: Row) => ({ ...row, id: row.id || row._id }));
+      apiCache.set('/products?is_active=true', rows);
+      setProducts(rows);
+    } catch { toast.error('Could not load products'); }
+  };
+
   const openEditPO = async (po: any) => {
+    ensureProducts();
     const id = poId(po);
     const r = await api.get(`/purchase-orders/${id}`).catch(() => ({ data: { data: po } }));
     const full = r.data.data;
@@ -189,11 +216,32 @@ export default function ProcurementPage() {
   };
 
   const deleteSupplier = async (id: string) => {
-    await api.delete(`/suppliers/${id}`).catch(()=>{});
-    apiCache.invalidate('/suppliers');
-    toast.success('Supplier deactivated');
-    setConfirmSupplierId(null);
-    load();
+    try {
+      await api.delete(`/suppliers/${id}`);
+      apiCache.invalidate('/suppliers');
+      await load(true);
+      toast.success('Supplier archived');
+    } catch (e) { toast.error(errText(e, 'Could not archive the supplier')); }
+    finally { setConfirmSupplierId(null); }
+  };
+
+  const restoreSupplier = async (s: Row) => {
+    try {
+      await api.patch(`/suppliers/${poId(s)}/restore`);
+      apiCache.invalidate('/suppliers');
+      await load(true);
+      toast.success(`${s.name} restored`);
+    } catch (e) { toast.error(errText(e, 'Could not restore the supplier')); }
+  };
+
+  const deletePO = async (po: Row) => {
+    try {
+      await api.delete(`/purchase-orders/${poId(po)}`);
+      apiCache.invalidate('/purchase-orders');
+      await load(true);
+      toast.success(`${po.po_number} deleted`);
+    } catch (e) { toast.error(errText(e, 'Could not delete the PO')); }
+    finally { setConfirmDeletePo(null); }
   };
 
   const openView = async (po: any) => {
@@ -320,8 +368,10 @@ export default function ProcurementPage() {
     URL.revokeObjectURL(a.href);
   };
 
+  // A draft is deleted; an order that has gone further is cancelled, unless goods or money have moved.
   const canCancelPO = (po: any) => {
-    if (['completed', 'cancelled'].includes(po.status)) return false;
+    if (['draft', 'completed', 'cancelled'].includes(po.status)) return false;
+    if (parseFloat(po.amount_paid || 0) > 0) return false;
     return !(po.items || []).some((i: any) => (i.quantity_received || 0) > 0);
   };
 
@@ -414,8 +464,8 @@ export default function ProcurementPage() {
           <button key={t} onClick={() => setTab(t as any)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 w-full sm:w-auto ${tab===t ? 'bg-[#0D3B6E] text-white' : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'}`}>{icon}{l}</button>
         ))}
         <div className="sm:ml-auto flex gap-2 w-full sm:w-auto">
-          {tab === 'pos' && canManagePO && <button className="btn-primary w-full sm:w-auto" onClick={() => { resetPoForm(); setModal('add_po'); }}><Plus className="w-4 h-4" />New PO</button>}
-          {tab === 'suppliers' && canManagePO && <button className="btn-primary w-full sm:w-auto" onClick={() => { setSelectedSupplier(null); setSupForm({ name:'',email:'',phone:'',address:'',payment_terms:'Net 30',notes:'' }); setError(''); setModal('add_supplier'); }}><Plus className="w-4 h-4" />Add Supplier</button>}
+          {tab === 'pos' && mayCreate && <button className="btn-primary w-full sm:w-auto" onClick={() => { resetPoForm(); ensureProducts(); setModal('add_po'); }}><Plus className="w-4 h-4" />New PO</button>}
+          {tab === 'suppliers' && mayCreate && <button className="btn-primary w-full sm:w-auto" onClick={() => { setSelectedSupplier(null); setSupForm({ name:'',email:'',phone:'',address:'',payment_terms:'Net 30',notes:'' }); setError(''); setModal('add_supplier'); }}><Plus className="w-4 h-4" />Add Supplier</button>}
         </div>
       </div>
 
@@ -471,11 +521,8 @@ export default function ProcurementPage() {
                   <div className="flex gap-2 flex-wrap">
                     <button onClick={() => openView(po)} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]" title="View"><Eye className="w-4 h-4" /></button>
                     <button onClick={() => openPrint(po)} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]" title="Print"><Printer className="w-4 h-4" /></button>
-                    {po.status === 'draft' && canManagePO && (
-                      <>
-                        <button onClick={() => openEditPO(po)} title="Edit draft" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><Edit2 className="w-4 h-4" /></button>
-                        <button onClick={() => submitPO(po)} title="Submit for approval" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><Send className="w-4 h-4" /></button>
-                      </>
+                    {po.status === 'draft' && mayEdit && (
+                      <button onClick={() => submitPO(po)} title="Submit for approval" aria-label={`Submit ${po.po_number} for approval`} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><Send className="w-4 h-4" /></button>
                     )}
                     {po.status === 'pending_approval' && canApprove && (
                       <button onClick={() => approvePO(po)} title="Approve PO" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><CheckCircle className="w-4 h-4" /></button>
@@ -483,8 +530,12 @@ export default function ProcurementPage() {
                     {po.status === 'draft' && canApprove && (
                       <button onClick={() => approvePO(po)} title="Approve PO (skip submit)" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><CheckCircle className="w-4 h-4" /></button>
                     )}
-                    {canManagePO && canCancelPO(po) && (
-                      <button onClick={() => openCancel(po)} title="Cancel PO" className="p-1.5 hover:bg-red-50 rounded text-red-500"><XCircle className="w-4 h-4" /></button>
+                    {mayDelete && canCancelPO(po) && (
+                      <button onClick={() => openCancel(po)} title="Cancel PO" aria-label={`Cancel ${po.po_number}`} className="p-1.5 hover:bg-red-50 rounded text-red-500"><XCircle className="w-4 h-4" /></button>
+                    )}
+                    {po.status === 'draft' && (
+                      <RowActions label={po.po_number} canEdit={mayEdit} canDelete={mayDelete}
+                        onEdit={() => openEditPO(po)} onDelete={() => setConfirmDeletePo(po)} />
                     )}
                     {po.status === 'approved' && canManagePO && <button onClick={() => sendPO(po)} title="Mark as Sent to Supplier" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><Send className="w-4 h-4" /></button>}
                     {['approved','sent','partially_received'].includes(po.status) && canReceive && <button onClick={() => openReceive(po)} title="Receive Goods" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><Truck className="w-4 h-4" /></button>}
@@ -509,20 +560,29 @@ export default function ProcurementPage() {
 
       {tab === 'suppliers' && (
         <div className="card p-0 overflow-hidden">
-          {loading ? <Spinner /> : suppliers.length === 0 ? <EmptyState message="No suppliers yet" icon={<Building2 className="w-8 h-8 text-gray-300"/>} /> : (
+          {(supplierStatus !== 'active' || suppliers.some((x: Row) => x.is_active === false)) && (
+            <div className="flex justify-end px-4 pt-3">
+              <select aria-label="Show suppliers" className="form-input w-auto text-sm" value={supplierStatus} onChange={(e) => setSupplierStatus(e.target.value as typeof supplierStatus)}>
+                <option value="active">Active suppliers</option>
+                <option value="archived">Archived suppliers</option>
+                <option value="all">All suppliers</option>
+              </select>
+            </div>
+          )}
+          {loading ? <Spinner /> : shownSuppliers.length === 0 ? <EmptyState message={supplierStatus === 'archived' ? 'No archived suppliers' : 'No suppliers yet'} icon={<Building2 className="w-8 h-8 text-gray-300"/>} /> : (
             <ResponsiveTable
               headers={['Supplier','Email','Phone','Payment Terms','Status','']}
-              data={suppliers}
+              data={shownSuppliers}
               renderRow={(s) => [
                 <span className="font-medium">{s.name}</span>,
                 <span className="text-gray-500">{s.email||'—'}</span>,
                 <span className="text-gray-500">{s.phone||'—'}</span>,
                 <span className="text-gray-500">{s.payment_terms||'—'}</span>,
-                <span className="text-xs text-gray-600">{s.is_active ? 'active' : 'inactive'}</span>,
-                <div className="flex gap-1">
-                  <button onClick={() => { setSelectedSupplier(s); setSupForm({ name:s.name, email:s.email||'', phone:s.phone||'', address:s.address||'', payment_terms:s.payment_terms||'Net 30', notes:s.notes||'' }); setError(''); setModal('add_supplier'); }} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><Edit2 className="w-4 h-4" /></button>
-                  <button onClick={() => setConfirmSupplierId(poId(s))} className="p-1.5 hover:bg-red-50 rounded text-red-400"><Trash2 className="w-4 h-4" /></button>
-                </div>
+                <span className={`text-xs ${s.is_active === false ? 'text-gray-400' : 'text-gray-600'}`}>{s.is_active === false ? 'Archived' : 'Active'}</span>,
+                <RowActions label={s.name} deleteTitle="Archive" canEdit={mayEdit} canDelete={mayDelete}
+                  onEdit={s.is_active === false ? undefined : () => { setSelectedSupplier(s); setSupForm({ name:s.name, email:s.email||'', phone:s.phone||'', address:s.address||'', payment_terms:s.payment_terms||'Net 30', notes:s.notes||'' }); setError(''); setModal('add_supplier'); }}
+                  onDelete={s.is_active === false ? undefined : () => setConfirmSupplierId(poId(s))}
+                  onRestore={s.is_active === false ? () => restoreSupplier(s) : undefined} />
               ]}
             />
           )}
@@ -536,7 +596,7 @@ export default function ProcurementPage() {
           <div><label className="form-label">Supplier *</label>
             <select className="form-input" value={poForm.supplier_id} onChange={e => setPoForm({...poForm,supplier_id:e.target.value})}>
               <option value="">Select supplier</option>
-              {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {activeSuppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
           <div><label className="form-label">Expected Delivery</label><input type="date" className="form-input" value={poForm.expected_date} onChange={e => setPoForm({...poForm,expected_date:e.target.value})} /></div>
@@ -763,8 +823,19 @@ export default function ProcurementPage() {
         open={!!confirmSupplierId}
         onClose={() => setConfirmSupplierId(null)}
         onConfirm={() => confirmSupplierId && deleteSupplier(confirmSupplierId)}
-        title="Deactivate supplier?"
-        message="This supplier will be marked inactive and hidden from new purchase orders."
+        title="Archive supplier?"
+        message="They will be hidden from new purchase orders. Their past orders and bills stay as they are, and you can restore them from Archived suppliers."
+        confirmLabel="Archive"
+        danger
+      />
+
+      <ConfirmDialog
+        open={!!confirmDeletePo}
+        onClose={() => setConfirmDeletePo(null)}
+        onConfirm={() => confirmDeletePo && deletePO(confirmDeletePo)}
+        title={`Delete ${confirmDeletePo?.po_number || 'draft'}?`}
+        message="This draft was never submitted, so it is removed completely. Orders that have gone further are cancelled instead, so their history is kept."
+        confirmLabel="Delete draft"
         danger
       />
     </AppLayout>

@@ -10,6 +10,7 @@ import QuoteDocument from '@/components/quotes/QuoteDocument';
 import { Modal, ConfirmDialog, EmptyState, Spinner, StatCard, toast } from '@/components/ui';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import RowActions from '@/components/ui/RowActions';
 import { errorText } from '@/lib/team';
 import { STATUS, ghs, kindName, type Quote, type QuoteStatus } from '@/lib/quotes';
 
@@ -28,7 +29,9 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString([], { day: '
 interface Business { name: string; logo?: string | null; phone?: string; email?: string; address?: string }
 
 export default function QuotesPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const mayEdit = can('accounting', 'edit', ['branch_manager', 'sales_staff', 'accountant']);
+  const mayDelete = can('accounting', 'delete', ['branch_manager', 'accountant']);
   const linked = useSyncExternalStore(() => () => {}, () => new URLSearchParams(window.location.search).get('open'), () => null);
 
   const [quotes, setQuotes] = useState<Quote[]>([]);
@@ -131,7 +134,7 @@ export default function QuotesPage() {
   const remove = () => act('del', async () => {
     if (!removing) return;
     await api.delete(`/quotes/${removing.id}`);
-    toast.success('Draft deleted'); setRemoving(null); closeOpen(); refresh();
+    toast.success(`${removing.quote_number} deleted`); setRemoving(null); closeOpen(); refresh();
   });
 
   return (
@@ -168,6 +171,7 @@ export default function QuotesPage() {
               <th className="px-4 py-3 font-semibold">Number</th><th className="px-4 py-3 font-semibold">Customer</th>
               <th className="px-4 py-3 font-semibold hidden md:table-cell">Date</th><th className="px-4 py-3 font-semibold hidden md:table-cell">Valid until</th>
               <th className="px-4 py-3 font-semibold text-right">Total</th><th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
             </tr></thead>
             <tbody className="divide-y divide-gray-50">
               {list.map(q => (
@@ -180,6 +184,12 @@ export default function QuotesPage() {
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STATUS[q.status].tone}`}>{STATUS[q.status].label}</span>
                     {q.status === 'sent' && q.viewed_at && <span className="text-xs text-gray-400 ml-2 inline-flex items-center gap-1"><Eye className="w-3 h-3" />Seen</span>}
+                  </td>
+                  <td className="px-2 py-2" onClick={e => e.stopPropagation()}>
+                    {q.status !== 'converted' && (
+                      <RowActions label={q.quote_number} canEdit={mayEdit && EDITABLE.includes(q.status)} canDelete={mayDelete}
+                        onEdit={() => setEditing(q)} onDelete={() => setRemoving(q)} />
+                    )}
                   </td>
                 </tr>
               ))}
@@ -220,7 +230,7 @@ export default function QuotesPage() {
               <button className="btn-secondary" disabled={busy === 'dup'} onClick={duplicate}><Copy className="w-4 h-4" />Duplicate</button>
               <button className="btn-secondary" onClick={() => window.print()}><Printer className="w-4 h-4" />Print</button>
               {open.link && <button className="btn-secondary" onClick={() => navigator.clipboard?.writeText(open.link || '').then(() => toast.success('Customer link copied'))}><Link2 className="w-4 h-4" />Copy link</button>}
-              {open.status === 'draft' && <button className="btn-secondary text-red-600" onClick={() => setRemoving(open)}><Trash2 className="w-4 h-4" />Delete</button>}
+              {open.status !== 'converted' && mayDelete && <button className="btn-secondary text-red-600" onClick={() => setRemoving(open)}><Trash2 className="w-4 h-4" />Delete</button>}
             </div>
 
             <div className="border border-gray-100 rounded-xl p-4 sm:p-6">
@@ -269,7 +279,7 @@ export default function QuotesPage() {
 
       <QuoteEditor editing={editing} lastTerms={lastTerms} onClose={() => setEditing(null)}
         onSaved={q => { setEditing(null); setOpenId(q.id); setOpen(null); refresh(); }} />
-      <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} onConfirm={remove} danger title="Delete this draft?" message={`${removing?.quote_number} will be deleted.`} />
+      <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} onConfirm={remove} danger title="Delete this quote?" message={removing?.status === 'draft' ? `${removing?.quote_number} will be deleted.` : `${removing?.quote_number} will be deleted and the customer's link to it will stop working. To keep a record, mark it declined instead.`} />
     </AppLayout>
   );
 }

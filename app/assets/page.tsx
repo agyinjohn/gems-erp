@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
-import { Modal, Badge, EmptyState, Spinner, ConfirmDialog, toast } from '@/components/ui';
-import { Plus, Search, Edit2, Trash2, MapPin, Tag, CheckCircle, Wrench, Package, Upload, Download, ChevronDown } from 'lucide-react';
+import { Modal, Badge, EmptyState, Spinner, ConfirmDialog, RowActions, toast } from '@/components/ui';
+import { useAuth } from '@/lib/auth';
+import { Plus, Search, MapPin, Tag, CheckCircle, Wrench, Package, Upload, Download, ChevronDown } from 'lucide-react';
 import api, { apiCache } from '@/lib/api';
 
 const PRESET_CATEGORIES = [
@@ -82,6 +83,13 @@ export default function AssetsPage() {
   const [modal, setModal]           = useState<'asset'|'cat'|'log'|'import-cat'|'import-asset'|'preset'|null>(null);
   const [selected, setSelected]     = useState<any>(null);
   const [confirm, setConfirm]       = useState<any>(null);
+  const [assetConfirm, setAssetConfirm] = useState<{ id: string; name: string } | null>(null);
+  const { can } = useAuth();
+  const mayAdd = can('inventory', 'create', ['branch_manager', 'warehouse_staff']);
+  const mayEdit = can('inventory', 'edit', ['branch_manager', 'warehouse_staff']);
+  const mayEditCat = can('inventory', 'edit', ['branch_manager']);
+  const mayAddCat = can('inventory', 'create', ['branch_manager']);
+  const mayDelete = can('inventory', 'delete', ['branch_manager']);
   const [saving, setSaving]         = useState(false);
   const [importing, setImporting]   = useState(false);
   const [importRows, setImportRows] = useState<any[]>([]);
@@ -326,18 +334,22 @@ export default function AssetsPage() {
         <div className="ml-auto flex flex-wrap gap-2">
           {tab === 'assets' && (
             <>
+              {mayAdd && <>
               <button className="btn-secondary" onClick={() => assetFileRef.current?.click()}><Upload className="w-4 h-4" />Import CSV</button>
               <button className="btn-secondary" onClick={downloadAssetTemplate}><Download className="w-4 h-4" />Template</button>
               <button className="btn-primary" onClick={openAdd}><Plus className="w-4 h-4" />Add Asset</button>
+              </>}
               <input ref={assetFileRef} type="file" accept=".csv" className="hidden" onChange={handleAssetFileChange} />
             </>
           )}
           {tab === 'categories' && (
             <>
+              {mayAddCat && <>
               <button className="btn-secondary" onClick={() => setModal('preset')}><ChevronDown className="w-4 h-4" />Presets</button>
               <button className="btn-secondary" onClick={() => catFileRef.current?.click()}><Upload className="w-4 h-4" />Import CSV</button>
               <button className="btn-secondary" onClick={downloadCatTemplate}><Download className="w-4 h-4" />Template</button>
               <button className="btn-primary" onClick={() => { setSelected(null); setCatForm({name:'',description:''}); setModal('cat'); }}><Plus className="w-4 h-4" />Add Category</button>
+              </>}
               <input ref={catFileRef} type="file" accept=".csv" className="hidden" onChange={handleCatFileChange} />
             </>
           )}
@@ -385,11 +397,11 @@ export default function AssetsPage() {
                         <td className="px-4 py-3"><span className="text-xs text-gray-600 capitalize">{a.status.replace('_',' ')}</span></td>
                         <td className="px-4 py-3 font-semibold text-gray-700">GHS {(a.current_value||0).toLocaleString()}</td>
                         <td className="px-4 py-3">
-                          <div className="flex items-center gap-1">
-                            <button onClick={() => { setSelected(a); setLogForm({type:'maintenance',notes:'',cost:'',to_location:'',to_employee:'',new_condition:''}); setModal('log'); }}
-                              className="p-1.5 hover:bg-yellow-50 rounded-lg text-yellow-600" title="Add Log"><Wrench className="w-4 h-4" /></button>
-                            <button onClick={() => openEdit(a)} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"><Edit2 className="w-4 h-4" /></button>
-                          </div>
+                          <RowActions label={a.name} onEdit={() => openEdit(a)} canEdit={mayEdit}
+                            onDelete={() => setAssetConfirm({ id: a.id, name: a.name })} canDelete={mayDelete}>
+                            {mayEdit && <button onClick={() => { setSelected(a); setLogForm({type:'maintenance',notes:'',cost:'',to_location:'',to_employee:'',new_condition:''}); setModal('log'); }}
+                              className="p-1.5 hover:bg-yellow-50 rounded-lg text-yellow-600" title="Add log or dispose" aria-label={`Add log for ${a.name}`}><Wrench className="w-4 h-4" /></button>}
+                          </RowActions>
                         </td>
                       </tr>
                     ))}
@@ -418,10 +430,9 @@ export default function AssetsPage() {
                       <td className="px-4 py-3 text-gray-400">{c.description || '—'}</td>
                       <td className="px-4 py-3"><span className="text-xs font-semibold bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full">{count} asset{count !== 1 ? 's' : ''}</span></td>
                       <td className="px-4 py-3">
-                        <div className="flex gap-1">
-                          <button onClick={() => { setSelected(c); setCatForm({name:c.name,description:c.description||''}); setModal('cat'); }} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"><Edit2 className="w-4 h-4" /></button>
-                          <button onClick={() => setConfirm(c)} className="p-1.5 hover:bg-red-50 rounded-lg text-red-400"><Trash2 className="w-4 h-4" /></button>
-                        </div>
+                        <RowActions label={c.name}
+                          onEdit={() => { setSelected(c); setCatForm({name:c.name,description:c.description||''}); setModal('cat'); }} canEdit={mayEditCat}
+                          onDelete={() => setConfirm(c)} canDelete={mayDelete} />
                       </td>
                     </tr>
                   );
@@ -529,7 +540,17 @@ export default function AssetsPage() {
         </div>
       </Modal>
 
-      <ConfirmDialog open={!!confirm} onClose={() => setConfirm(null)} onConfirm={async () => { await api.delete(`/asset-categories/${confirm.id}`).catch(() => {}); apiCache.invalidate('/asset-categories'); toast.success('Deleted'); load(); }} title="Delete Category" message={`Delete "${confirm?.name}"?`} danger />
+      <ConfirmDialog open={!!confirm} onClose={() => setConfirm(null)} onConfirm={async () => {
+        try { await api.delete(`/asset-categories/${confirm.id}`); apiCache.invalidate('/asset-categories'); toast.success('Category deleted'); load(); }
+        catch (e) { toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not delete the category'); }
+      }} title="Delete category" message={`Delete "${confirm?.name}"?`} confirmLabel="Delete" danger />
+      <ConfirmDialog open={!!assetConfirm} onClose={() => setAssetConfirm(null)} onConfirm={async () => {
+        if (!assetConfirm) return;
+        try { await api.delete(`/assets/${assetConfirm.id}`); apiCache.invalidate('/assets'); toast.success('Asset deleted'); load(); }
+        catch (e) { toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not delete the asset'); }
+      }} title="Delete asset"
+        message={`Delete "${assetConfirm?.name}"? Use this for an asset added by mistake: its purchase is taken back out of your accounts. If you sold, scrapped or lost a real asset, add a disposal log instead.`}
+        confirmLabel="Delete" danger />
 
       {/* Preset Categories Modal */}
       <PresetModal

@@ -9,6 +9,8 @@ const CedisIcon = ({ className }: { className?: string }) => (
   <span className={`font-bold font-serif leading-none flex items-center justify-center ${className}`}>₵</span>
 );
 import { Modal, EmptyState, Spinner, StatCard, toast } from '@/components/ui';
+import RowActions from '@/components/ui/RowActions';
+import { useAuth } from '@/lib/auth';
 import api, { apiCache } from '@/lib/api';
 import HrConfirmModal from '@/components/hr/HrConfirmModal';
 
@@ -32,6 +34,25 @@ export default function AccountingCreditNotesPanel({ onDataChange }: Props) {
   const [error, setError] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [detailTarget, setDetailTarget] = useState<any>(null);
+  const [voidTarget, setVoidTarget] = useState<{ id: string; credit_note_number: string; amount: number; invoice_number?: string } | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+  const mayVoid = useAuth().can('accounting', 'delete', ['accountant']);
+
+  const confirmVoid = async () => {
+    if (!voidReason.trim()) { toast.error('Say why the credit note is being voided'); return; }
+    setSaving(true);
+    try {
+      await api.patch(`/credit-notes/${voidTarget?.id}/void`, { reason: voidReason.trim() });
+      apiCache.invalidate('/credit-notes');
+      apiCache.invalidate('/accounting/summary');
+      await load();
+      setVoidTarget(null); setVoidReason('');
+      toast.success('Credit note voided. The invoice and the books are back as they were.');
+      onDataChange?.();
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not void the credit note');
+    } finally { setSaving(false); }
+  };
 
   const load = useCallback(async (silent = false) => {
     const params = new URLSearchParams({ view: 'full' });
@@ -181,7 +202,7 @@ export default function AccountingCreditNotesPanel({ onDataChange }: Props) {
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {notes.map((n) => (
-                  <tr key={n.id} className="hover:bg-gray-50/80">
+                  <tr key={n.id} className={`hover:bg-gray-50/80 ${n.status === 'void' ? 'opacity-60' : ''}`}>
                     <td className="px-3 md:px-4 py-2 md:py-3 font-mono text-xs text-[#0D3B6E]">{n.credit_note_number}</td>
                     <td className="px-3 md:px-4 py-2 md:py-3 font-mono text-xs text-[#0D3B6E]">{n.invoice_number || '—'}</td>
                     <td className="px-3 md:px-4 py-2 md:py-3 font-medium">{n.customer_name}</td>
@@ -190,9 +211,13 @@ export default function AccountingCreditNotesPanel({ onDataChange }: Props) {
                     <td className="px-3 md:px-4 py-2 md:py-3 text-gray-400 whitespace-nowrap hidden sm:table-cell">{new Date(n.createdAt).toLocaleDateString()}</td>
                     <td className="px-3 md:px-4 py-2 md:py-3 font-mono text-xs hidden lg:table-cell">{n.gl_reference || '—'}</td>
                     <td className="px-3 md:px-4 py-2 md:py-3">
-                      <button type="button" onClick={() => setDetailTarget(n)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500">
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
+                      <RowActions label={n.credit_note_number} deleteTitle="Void" canDelete={mayVoid && n.status !== 'void'}
+                        onDelete={() => { setVoidTarget(n); setVoidReason(''); }}>
+                        {n.status === 'void' && <span className="text-xs font-medium text-red-700 mr-1">Void</span>}
+                        <button type="button" onClick={() => setDetailTarget(n)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500" aria-label={`View ${n.credit_note_number}`}>
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </RowActions>
                     </td>
                   </tr>
                 ))}
@@ -256,6 +281,16 @@ export default function AccountingCreditNotesPanel({ onDataChange }: Props) {
         onClose={() => setConfirmOpen(false)}
         onConfirm={submit}
       />
+
+      <Modal open={!!voidTarget} onClose={() => setVoidTarget(null)} title={`Void ${voidTarget?.credit_note_number || 'credit note'}?`} size="sm">
+        <p className="text-sm text-gray-600">The credit of <strong>{fmt(voidTarget?.amount)}</strong> comes off: it counts as paid on {voidTarget?.invoice_number || 'the invoice'} again, and the entry in the books is reversed.</p>
+        <label htmlFor="cn-void-reason" className="form-label mt-4">Reason *</label>
+        <input id="cn-void-reason" className="form-input" value={voidReason} onChange={(e) => setVoidReason(e.target.value)} placeholder="e.g. Issued against the wrong invoice" />
+        <div className="flex gap-3 justify-end mt-5">
+          <button type="button" className="btn-secondary" onClick={() => setVoidTarget(null)}>Cancel</button>
+          <button type="button" className="btn-danger" onClick={confirmVoid} disabled={saving}>{saving ? 'Voiding…' : 'Void credit note'}</button>
+        </div>
+      </Modal>
 
       <Modal open={!!detailTarget} onClose={() => setDetailTarget(null)} title={detailTarget?.credit_note_number} size="md">
         {detailTarget && (

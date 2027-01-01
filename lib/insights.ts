@@ -97,6 +97,12 @@ export interface Insights {
       repeat_rate: number | null;
       customers: number;
     };
+    /** Owners' and investors' money, and what the business invests. Never counted as income. Whole business only. */
+    capital: {
+      period: { put_in: number; taken_out: number; invested: number; investment_income: number; cashed_out: number };
+      capital: { put_in: number; taken_out: number; net: number; by_contributor: { name: string; kind: string; put_in: number; taken_out: number; net: number; share_pct: number }[] };
+      investments: { active_count: number; outstanding: number; invested_total: number; returns: number; gains: number; losses: number; profit: number; maturing_soon: { id: string; name: string; days: number; outstanding: number }[] };
+    } | null;
     customers: {
       lapsed: Insights['sections']['money']['lapsed_customers'];
       repeat_rate: number | null;

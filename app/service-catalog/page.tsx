@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { Modal, EmptyState, Spinner, ConfirmDialog, ResponsiveTable, toast } from '@/components/ui';
+import ShareServicesPage from '@/components/services/ShareServicesPage';
+import { Modal, EmptyState, Spinner, ConfirmDialog, ResponsiveTable, RowActions, toast } from '@/components/ui';
 import {
-  Plus, Search, Pencil, Trash2, Tag, Paperclip, EyeOff, Eye, Layers, X,
+  Plus, Search, Tag, Paperclip, EyeOff, Eye, Layers, X,
 } from 'lucide-react';
 
 /**
@@ -115,9 +116,10 @@ const EMPTY: FormState = {
 };
 
 export default function OfferingsPage() {
-  const { user } = useAuth();
-  const canManage = ['platform_admin', 'business_owner', 'branch_manager'].includes(user?.role || '');
-  const isOwner = ['platform_admin', 'business_owner'].includes(user?.role || '');
+  const { can, tenant } = useAuth();
+  const mayAdd = can('inventory', 'create', ['branch_manager']);
+  const mayEdit = can('inventory', 'edit', ['branch_manager']);
+  const mayDelete = can('inventory', 'delete', []);
 
   const [tab, setTab] = useState<Kind>('service');
   const [all, setAll] = useState<Offering[]>([]);
@@ -310,20 +312,17 @@ export default function OfferingsPage() {
     ? <span key="price" className="text-xs font-medium text-amber-700">Priced by hand</span>
     : <span key="price" className="font-semibold text-gray-900 tabular-nums">{money(s.price)}</span>);
 
-  const actionsCell = (s: Offering) => (canManage ? (
-    <div key="actions" className="flex items-center gap-1 justify-end">
-      <button type="button" onClick={() => toggleActive(s)}
-        title={s.is_active === false ? 'Put back on the list' : 'Hide from the list'}
-        className="p-1.5 hover:bg-gray-100 rounded text-gray-500">
-        {s.is_active === false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-      </button>
-      <button type="button" onClick={() => openEdit(s)} title="Edit"
-        className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]"><Pencil className="w-4 h-4" /></button>
-      {isOwner && (
-        <button type="button" onClick={() => remove(s)} title="Remove"
-          className="p-1.5 hover:bg-red-50 rounded text-red-600"><Trash2 className="w-4 h-4" /></button>
+  const actionsCell = (s: Offering) => (mayEdit || mayDelete ? (
+    <RowActions key="actions" label={s.name} onEdit={() => openEdit(s)} canEdit={mayEdit}
+      onDelete={() => remove(s)} canDelete={mayDelete} deleteTitle="Remove">
+      {mayEdit && (
+        <button type="button" onClick={() => toggleActive(s)}
+          title={s.is_active === false ? 'Put back on the list' : 'Hide from the list'}
+          className="p-1.5 hover:bg-gray-100 rounded text-gray-500">
+          {s.is_active === false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+        </button>
       )}
-    </div>
+    </RowActions>
   ) : <span key="actions" />);
 
   const addLine = () => {
@@ -341,6 +340,7 @@ export default function OfferingsPage() {
     >
       <div className="space-y-5">
 
+        <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1 w-fit">
           {([['service', 'Services', Tag], ['bundle', 'Solutions', Layers]] as const).map(([k, label, Icon]) => (
             <button key={k} type="button" onClick={() => { setTab(k); setTypeFilter(''); }}
@@ -353,6 +353,8 @@ export default function OfferingsPage() {
               }`}>{all.filter(x => (x.item_type || 'product') === k).length}</span>
             </button>
           ))}
+        </div>
+          <ShareServicesPage slug={tenant?.slug} businessName={tenant?.business_name} />
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -382,7 +384,7 @@ export default function OfferingsPage() {
             {showInactive ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
             {showInactive ? 'Showing hidden' : 'Hidden'}
           </button>
-          {canManage && (
+          {mayAdd && (
             <button type="button" className="btn-primary ml-auto" onClick={openAdd}>
               <Plus className="w-4 h-4" /> {isSolution ? 'New solution' : 'New service'}
             </button>

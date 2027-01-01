@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { CalendarClock, ScanBarcode, Search, Trash2, Route, ShieldCheck, ShieldOff, Loader2 } from 'lucide-react';
+import { CalendarClock, ScanBarcode, Search, Trash2, Route, ShieldCheck, ShieldOff, Loader2, Pencil } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 import { Modal, EmptyState, Spinner, toast } from '@/components/ui';
 import api from '@/lib/api';
@@ -62,7 +62,7 @@ export default function BatchesPage() {
           ))}
         </div>
       )}
-      {shownTab === 'expiry' ? <Expiry canWriteOff={canWriteOff} /> : <Serials />}
+      {shownTab === 'expiry' ? <Expiry canWriteOff={canWriteOff} /> : <Serials canEdit={canWriteOff} />}
     </AppLayout>
   );
 }
@@ -76,6 +76,7 @@ function Expiry({ canWriteOff }: { canWriteOff: boolean }) {
   const [reload, setReload] = useState(0);
   const [writing, setWriting] = useState<Batch | null>(null);
   const [tracing, setTracing] = useState<Batch | null>(null);
+  const [editing, setEditing] = useState<Batch | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -137,6 +138,7 @@ function Expiry({ canWriteOff }: { canWriteOff: boolean }) {
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap" colSpan={2}>
                     <button className="btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1" onClick={() => setTracing(b)}><Route className="w-3.5 h-3.5" />Trace</button>
+                    {canWriteOff && <button className="btn-secondary text-xs px-2.5 py-1.5 ml-2 inline-flex items-center gap-1" aria-label={`Edit batch ${b.batch_number || b.product_name}`} onClick={() => setEditing(b)}><Pencil className="w-3.5 h-3.5" />Edit</button>}
                     {canWriteOff && <button className="btn-secondary text-xs px-2.5 py-1.5 ml-2 inline-flex items-center gap-1 text-red-600" onClick={() => setWriting(b)}><Trash2 className="w-3.5 h-3.5" />Write off</button>}
                   </td>
                 </tr>
@@ -156,6 +158,7 @@ function Expiry({ canWriteOff }: { canWriteOff: boolean }) {
                 <div className="text-sm text-gray-600">{b.remaining_qty} of {b.received_qty} {b.unit} left · expires {day(b.expiry_date)}</div>
                 <div className="flex gap-2">
                   <button className="btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1" onClick={() => setTracing(b)}><Route className="w-3.5 h-3.5" />Trace</button>
+                  {canWriteOff && <button className="btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1" onClick={() => setEditing(b)}><Pencil className="w-3.5 h-3.5" />Edit</button>}
                   {canWriteOff && <button className="btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1 text-red-600" onClick={() => setWriting(b)}><Trash2 className="w-3.5 h-3.5" />Write off</button>}
                 </div>
               </li>
@@ -166,7 +169,36 @@ function Expiry({ canWriteOff }: { canWriteOff: boolean }) {
 
       <WriteOff batch={writing} onClose={() => setWriting(null)} onDone={() => { setWriting(null); setReload(n => n + 1); }} />
       <Trace batch={tracing} onClose={() => setTracing(null)} />
+      {editing && <EditBatch batch={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setReload(n => n + 1); }} />}
     </div>
+  );
+}
+
+function EditBatch({ batch, onClose, onDone }: { batch: Batch; onClose: () => void; onDone: () => void }) {
+  const [form, setForm] = useState({ batch_number: batch.batch_number || '', expiry_date: batch.expiry_date ? batch.expiry_date.slice(0, 10) : '', supplier_name: batch.supplier_name || '' });
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.put(`/inventory/batches/${batch.id}`, form);
+      toast.success('Batch updated');
+      onDone();
+    } catch (e) { toast.error(errorText(e, 'Could not update the batch')); }
+    finally { setSaving(false); }
+  };
+  return (
+    <Modal open onClose={onClose} title={`Edit batch of ${batch.product_name}`} size="sm">
+      <div className="space-y-3">
+        <div><label className="form-label" htmlFor="eb-number">Batch number</label><input id="eb-number" className="form-input" value={form.batch_number} onChange={e => setForm({ ...form, batch_number: e.target.value })} /></div>
+        <div><label className="form-label" htmlFor="eb-expiry">Expiry date</label><input id="eb-expiry" type="date" className="form-input" value={form.expiry_date} onChange={e => setForm({ ...form, expiry_date: e.target.value })} /></div>
+        <div><label className="form-label" htmlFor="eb-supplier">Supplier</label><input id="eb-supplier" className="form-input" value={form.supplier_name} onChange={e => setForm({ ...form, supplier_name: e.target.value })} /></div>
+        <p className="text-xs text-gray-500">Quantities change through stock movements, so what is on hand always matches what came in and went out.</p>
+        <div className="flex justify-end gap-3 pt-2">
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -275,7 +307,7 @@ function Trace({ batch, onClose }: { batch: Batch | null; onClose: () => void })
 
 // ── Serial numbers ───────────────────────────────────────────────────────────
 
-function Serials() {
+function Serials({ canEdit }: { canEdit: boolean }) {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'' | Unit['status']>('');
   const [rows, setRows] = useState<Unit[] | null>(null);
@@ -331,7 +363,7 @@ function Serials() {
           ))}
         </ul>
       )}
-      <UnitDetail unit={open} onClose={() => setOpen(null)} onChange={u => { setOpen(u); setRows(rs => rs?.map(x => x.id === u.id ? u : x) || rs); }} />
+      <UnitDetail unit={open} canEdit={canEdit} onClose={() => setOpen(null)} onChange={u => { setOpen(u); setRows(rs => rs?.map(x => x.id === u.id ? u : x) || rs); }} />
     </div>
   );
 }
@@ -342,12 +374,14 @@ function Warranty({ unit }: { unit: Unit }) {
   return null;
 }
 
-function UnitDetail({ unit, onClose, onChange }: { unit: Unit | null; onClose: () => void; onChange: (u: Unit) => void }) {
+function UnitDetail({ unit, canEdit, onClose, onChange }: { unit: Unit | null; canEdit: boolean; onClose: () => void; onChange: (u: Unit) => void }) {
   const [event, setEvent] = useState('warranty_claim');
+  const [fixing, setFixing] = useState(false);
+  const [fix, setFix] = useState({ serial: '', warranty_until: '' });
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [shownFor, setShownFor] = useState<string | null>(null);
-  if ((unit?.id || null) !== shownFor) { setShownFor(unit?.id || null); setEvent('warranty_claim'); setNote(''); }
+  if ((unit?.id || null) !== shownFor) { setShownFor(unit?.id || null); setEvent('warranty_claim'); setNote(''); setFixing(false); }
   if (!unit) return null;
   const log = async () => {
     setSaving(true);
@@ -357,10 +391,31 @@ function UnitDetail({ unit, onClose, onChange }: { unit: Unit | null; onClose: (
     } catch (e) { toast.error(errorText(e, 'Could not log this')); }
     finally { setSaving(false); }
   };
+  const saveFix = async () => {
+    setSaving(true);
+    try {
+      const r = await api.put(`/serials/${unit.id}`, { serial: fix.serial, warranty_until: fix.warranty_until || null });
+      onChange(r.data.data); setFixing(false); toast.success('Unit updated');
+    } catch (e) { toast.error(errorText(e, 'Could not update this unit')); }
+    finally { setSaving(false); }
+  };
   return (
     <Modal open onClose={onClose} title={`${unit.product_name} ${unit.serial}`} size="md">
       <div className="space-y-4">
-        <div className="flex flex-wrap gap-2"><span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{UNIT_STATUS[unit.status]}</span><Warranty unit={unit} /></div>
+        <div className="flex flex-wrap items-center gap-2"><span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{UNIT_STATUS[unit.status]}</span><Warranty unit={unit} />
+          {canEdit && !fixing && <button className="ml-auto btn-secondary text-xs px-2.5 py-1.5 inline-flex items-center gap-1" onClick={() => { setFix({ serial: unit.serial, warranty_until: unit.warranty_until ? unit.warranty_until.slice(0, 10) : '' }); setFixing(true); }}><Pencil className="w-3.5 h-3.5" />Edit</button>}
+        </div>
+        {fixing && (
+          <div className="rounded-xl border border-gray-200 p-3 space-y-3">
+            <div><label className="form-label" htmlFor="su-serial">Serial number</label><input id="su-serial" className="form-input font-mono" value={fix.serial} onChange={e => setFix({ ...fix, serial: e.target.value })} /></div>
+            <div><label className="form-label" htmlFor="su-warranty">Warranty until</label><input id="su-warranty" type="date" className="form-input" value={fix.warranty_until} onChange={e => setFix({ ...fix, warranty_until: e.target.value })} /></div>
+            <p className="text-xs text-gray-500">The change is noted in the unit&apos;s history.</p>
+            <div className="flex justify-end gap-2">
+              <button className="btn-secondary" onClick={() => setFixing(false)}>Cancel</button>
+              <button className="btn-primary" onClick={saveFix} disabled={saving || !fix.serial.trim()}>Save</button>
+            </div>
+          </div>
+        )}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
           {unit.status === 'sold' && <>
             <dt className="text-gray-500">Sold to</dt><dd className="text-gray-800 break-words">{unit.customer_name || 'Walk-in customer'}{unit.customer_phone ? `, ${unit.customer_phone}` : ''}</dd>

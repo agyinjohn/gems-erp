@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
-import { Modal, EmptyState, Spinner, toast } from '@/components/ui';
-import { Plus, Edit2, Users } from 'lucide-react';
+import { Modal, EmptyState, Spinner, ConfirmDialog, RowActions, toast } from '@/components/ui';
+import { Plus, Users } from 'lucide-react';
 import api from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 
 export default function DepartmentsPage() {
   const [departments, setDepartments] = useState<any[]>([]);
@@ -13,6 +14,11 @@ export default function DepartmentsPage() {
   const [selected, setSelected] = useState<any>(null);
   const [form, setForm] = useState({ name: '', description: '' });
   const [saving, setSaving] = useState(false);
+  const [toDelete, setToDelete] = useState<{ id: string; name: string } | null>(null);
+  const { can } = useAuth();
+  const mayAdd = can('hr', 'create', ['hr_manager']);
+  const mayEdit = can('hr', 'edit', ['hr_manager']);
+  const mayDelete = can('hr', 'delete', ['hr_manager']);
 
   const load = async () => {
     setLoading(true);
@@ -37,16 +43,26 @@ export default function DepartmentsPage() {
     try {
       if (modal === 'add') await api.post('/departments', form);
       else await api.put(`/departments/${selected.id}`, form);
+      await load(); setModal(null);
       toast.success(modal === 'add' ? 'Department created' : 'Department updated');
-      setModal(null); load();
     } catch (e: any) { toast.error(e.response?.data?.message || 'Error saving department'); }
     finally { setSaving(false); }
+  };
+
+  const remove = async () => {
+    try {
+      if (!toDelete) return;
+      await api.delete(`/departments/${toDelete.id}`);
+      await load();
+      toast.success(`${toDelete.name} deleted`);
+    } catch (e) { toast.error((e as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not delete the department'); }
+    finally { setToDelete(null); }
   };
 
   return (
     <AppLayout title="Departments" subtitle="Manage company departments and headcount" allowedRoles={['business_owner','hr_manager']}>
       <div className="flex justify-end mb-5">
-        <button className="btn-primary" onClick={openAdd}><Plus className="w-4 h-4" />Add Department</button>
+        {mayAdd && <button className="btn-primary" onClick={openAdd}><Plus className="w-4 h-4" />Add Department</button>}
       </div>
 
       {loading ? <Spinner /> : departments.length === 0 ? <EmptyState message="No departments yet" icon="🏢" /> : (
@@ -63,9 +79,7 @@ export default function DepartmentsPage() {
                   <div className="text-xs text-blue-600 font-medium mt-2">{headcount(d.name)} employee{headcount(d.name) !== 1 ? 's' : ''}</div>
                 </div>
               </div>
-              <button onClick={() => openEdit(d)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500">
-                <Edit2 className="w-4 h-4" />
-              </button>
+              <RowActions label={d.name} canEdit={mayEdit} canDelete={mayDelete} onEdit={() => openEdit(d)} onDelete={() => setToDelete(d)} />
             </div>
           ))}
         </div>
@@ -81,6 +95,8 @@ export default function DepartmentsPage() {
           <button className="btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </Modal>
+      <ConfirmDialog open={!!toDelete} onClose={() => setToDelete(null)} onConfirm={remove} title="Delete department?"
+        message={`Delete ${toDelete?.name || 'this department'}? A department with employees in it can't be deleted until they are moved.`} confirmLabel="Delete" danger />
     </AppLayout>
   );
 }

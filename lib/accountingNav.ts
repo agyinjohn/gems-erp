@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookMarked, Receipt, BookOpen, ArrowDownCircle, ArrowUpCircle,
-  FileText, Landmark, DollarSign, Activity, TrendingUp,
+  FileText, Landmark, DollarSign, Activity, TrendingUp, PiggyBank,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 
@@ -8,7 +8,7 @@ export type AccountingSectionSlug =
   | 'overview' | 'accounts' | 'expenses' | 'journal'
   | 'ar' | 'ap' | 'vendor-bills' | 'credit-notes' | 'reconciliation'
   | 'pl' | 'bs' | 'cashflow' | 'budget' | 'tax' | 'trial-balance'
-  | 'invoices' | 'periods';
+  | 'invoices' | 'periods' | 'capital';
 
 export interface AccountingNavItem {
   slug: AccountingSectionSlug;
@@ -29,6 +29,7 @@ export const ACCOUNTING_SECTIONS: AccountingNavItem[] = [
   { slug: 'ap',             label: 'Payables',       title: 'Accounts Payable',       subtitle: 'Supplier balances and payments',             icon: ArrowUpCircle },
   { slug: 'vendor-bills',   label: 'Vendor Bills',   title: 'Vendor Bills',           subtitle: 'Non-PO supplier invoices',                   icon: Receipt },
   { slug: 'credit-notes',   label: 'Credit Notes',   title: 'Credit Notes',           subtitle: 'Customer refunds and adjustments',           icon: FileText },
+  { slug: 'capital',        label: 'Capital & Investment', title: 'Capital & Investment', subtitle: "Owners' and investors' money in and out, and what the business invests", icon: PiggyBank },
 
   // ── Ledger ─────────────────────────────────────────────────────────────────
   { slug: 'journal',        label: 'Journal',        title: 'Journal Entries',        subtitle: 'Manual general ledger postings',             icon: BookOpen },

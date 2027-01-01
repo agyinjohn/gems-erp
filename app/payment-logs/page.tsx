@@ -1,7 +1,8 @@
 'use client';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { CreditCard, RefreshCw, Plus, Receipt, Ban } from 'lucide-react';
+import { CreditCard, RefreshCw, Plus, Receipt } from 'lucide-react';
+import RowActions from '@/components/ui/RowActions';
 import AppLayout from '@/components/layout/AppLayout';
 import { Modal, toast } from '@/components/ui';
 import ExpensesPanel from '@/components/money/ExpensesPanel';
@@ -44,6 +45,7 @@ interface PaymentLog {
   currency?: string;
   recorded_by_name?: string;
   void_reason?: string;
+  kind?: string;
 }
 
 type View = 'payments' | 'expenses';
@@ -102,7 +104,7 @@ function PaymentsView({ initialView }: { initialView: View }) {
         </div>
 
         {view === 'payments' || !options
-          ? <PaymentsTable canVoid={!!options?.can_approve} version={version} onChanged={changed} />
+          ? <PaymentsTable canVoid={!!options?.can_approve} options={options} version={version} onChanged={changed} />
           : <ExpensesPanel options={options} version={version} onChanged={changed} />}
       </div>
 
@@ -116,7 +118,7 @@ function PaymentsView({ initialView }: { initialView: View }) {
   );
 }
 
-function PaymentsTable({ canVoid, version, onChanged }: { canVoid: boolean; version: number; onChanged: () => void }) {
+function PaymentsTable({ canVoid, options, version, onChanged }: { canVoid: boolean; options: MoneyOptions | null; version: number; onChanged: () => void }) {
   const [logs, setLogs]         = useState<PaymentLog[]>([]);
   const [total, setTotal]       = useState(0);
   const [page, setPage]         = useState(1);
@@ -127,6 +129,7 @@ function PaymentsTable({ canVoid, version, onChanged }: { canVoid: boolean; vers
   const [from, setFrom]         = useState('');
   const [to, setTo]             = useState('');
   const [voiding, setVoiding]   = useState<PaymentLog | null>(null);
+  const [editing, setEditing]   = useState<PaymentLog | null>(null);
 
   const load = useCallback(async (p = 1, fresh = false) => {
     const params: Record<string, string | number> = { page: p, limit: 50 };
@@ -250,9 +253,8 @@ function PaymentsTable({ canVoid, version, onChanged }: { canVoid: boolean; vers
                       {canVoid && (
                         <td className="px-3 py-3 text-right">
                           {log.source === 'received' && !voided && (
-                            <button onClick={() => setVoiding(log)} className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50" aria-label={`Cancel payment ${log.reference}`} title="Cancel this payment">
-                              <Ban className="w-4 h-4" />
-                            </button>
+                            <RowActions label={`payment ${log.reference}`} deleteTitle="Cancel"
+                              onEdit={() => setEditing(log)} onDelete={() => setVoiding(log)} />
                           )}
                         </td>
                       )}
@@ -276,6 +278,7 @@ function PaymentsTable({ canVoid, version, onChanged }: { canVoid: boolean; vers
         )}
       </div>
 
+      {editing && options && <RecordPaymentModal options={options} editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged(); }} />}
       {voiding && <VoidModal log={voiding} onClose={() => setVoiding(null)} onDone={() => { setVoiding(null); onChanged(); }} />}
     </>
   );
