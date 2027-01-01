@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
 import { Modal, EmptyState, Spinner, toast, ConfirmDialog } from '@/components/ui';
-import { Plus, Search, Eye, ListChecks, X, FileText, ShoppingCart, BarChart2, Trash2 } from 'lucide-react';
+import { Plus, Search, Eye, ListChecks, X, FileText, ShoppingCart, BarChart2, Trash2, ExternalLink } from 'lucide-react';
 import RowActions from '@/components/ui/RowActions';
 import { useAuth } from '@/lib/auth';
 import api, { apiCache } from '@/lib/api';
@@ -19,6 +19,7 @@ const SOURCE_OPTIONS = [
   { value: 'storefront', label: 'Storefront' },
   { value: 'internal', label: 'Internal' },
   { value: 'pos', label: 'POS' },
+  { value: 'service_request', label: 'Service requests' },
 ];
 
 const PAGE_SIZE = 100;
@@ -265,7 +266,7 @@ export default function OrdersPage() {
     return sum + (p ? p.price * i.quantity : 0);
   }, 0);
 
-  const sourceLabel: Record<string,string> = { storefront: 'Storefront', internal: 'Internal', pos: 'POS' };
+  const sourceLabel: Record<string,string> = { storefront: 'Storefront', internal: 'Internal', pos: 'POS', service_request: 'Service request' };
 
   return (
     <AppLayout title="Sales & Orders" subtitle="Manage customer orders and track payments" allowedRoles={['business_owner','branch_manager','sales_staff']}>
@@ -367,7 +368,7 @@ export default function OrdersPage() {
                   <button type="button" onClick={() => openView(o)} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]" title="View order">
                     <Eye className="w-4 h-4" />
                   </button>
-                  {o.status !== 'cancelled' && (
+                  {o.status !== 'cancelled' && o.source !== 'service_request' && (
                     <button type="button" onClick={() => openStatus(o)} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]" title="Update status" aria-label={`Update status of ${o.order_number}`}>
                       <ListChecks className="w-4 h-4" />
                     </button>
@@ -382,7 +383,11 @@ export default function OrdersPage() {
                       <CedisIcon className="w-4 h-4 text-sm" />
                     </button>
                   )}
-                  {o.status !== 'cancelled' && (
+                  {o.source === 'service_request' ? (
+                    <Link href="/service-requests" className="p-1.5 hover:bg-[#0D3B6E]/8 rounded text-[#0D3B6E]" title="Manage in Service requests" aria-label={`Manage ${o.order_number} in Service requests`}>
+                      <ExternalLink className="w-4 h-4" />
+                    </Link>
+                  ) : o.status !== 'cancelled' && (
                     <RowActions label={o.order_number} canEdit={mayEdit} canDelete={mayVoid} deleteTitle="Void"
                       onEdit={() => openEdit(o)} onDelete={() => { setVoiding(o); setVoidReason(''); }} />
                   )}
