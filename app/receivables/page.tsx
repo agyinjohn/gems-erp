@@ -8,6 +8,7 @@ import AppLayout from '@/components/layout/AppLayout';
 import StatementView from '@/components/receivables/StatementView';
 import RecurringEditor from '@/components/receivables/RecurringEditor';
 import { Modal, ConfirmDialog, EmptyState, Spinner, StatCard, toast } from '@/components/ui';
+import RowActions from '@/components/ui/RowActions';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/team';
@@ -252,7 +253,7 @@ function RecurringTab({ manager }: { manager: boolean }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [open, setOpen] = useState<Recurring | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [removing, setRemoving] = useState(false);
+  const [removing, setRemoving] = useState<Recurring | null>(null);
   const refresh = () => setReload(n => n + 1);
 
   useEffect(() => {
@@ -282,8 +283,16 @@ function RecurringTab({ manager }: { manager: boolean }) {
     if (d.delivered && !d.delivered.sent) toast.error(`The customer could not be told (${REASON_TEXT[d.delivered.reason] || d.delivered.reason}).`);
   });
   const remove = () => act('del', async () => {
-    await api.delete(`/recurring-invoices/${openId}`);
-    toast.success('Deleted'); setRemoving(false); setOpenId(null); setOpen(null);
+    if (!removing) return;
+    if (removing.count > 0) {
+      await api.post(`/recurring-invoices/${removing.id}/status`, { status: 'ended' });
+      toast.success('Ended. The invoices it made stay as they are.');
+    } else {
+      await api.delete(`/recurring-invoices/${removing.id}`);
+      toast.success('Deleted');
+    }
+    if (removing.id === openId) { setOpenId(null); setOpen(null); }
+    setRemoving(null);
   });
 
   if (!list) return <Spinner />;
@@ -299,19 +308,25 @@ function RecurringTab({ manager }: { manager: boolean }) {
       ) : (
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
           {list.map(r => (
-            <button key={r.id} onClick={() => { setOpenId(r.id); setOpen(null); }} className="card text-left hover:border-[#0D3B6E]/30 transition-colors">
+            <div key={r.id} className="card relative hover:border-[#0D3B6E]/30 transition-colors">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
+                <button type="button" onClick={() => { setOpenId(r.id); setOpen(null); }} className="min-w-0 text-left after:absolute after:inset-0">
                   <p className="font-semibold text-gray-900 truncate">{r.name || r.customer_name}</p>
                   {r.name && <p className="text-xs text-gray-500 truncate">{r.customer_name}</p>}
+                </button>
+                <div className="flex items-center gap-1 flex-shrink-0 relative z-10">
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full capitalize ${STATUS_TONE[r.status]}`}>{r.status}</span>
+                  {manager && (
+                    <RowActions label={r.name || r.customer_name} canEdit={r.status !== 'ended'} canDelete={r.status !== 'ended'}
+                      deleteTitle={r.count > 0 ? 'End' : 'Delete'} onEdit={() => setEditing(r)} onDelete={() => setRemoving(r)} />
+                  )}
                 </div>
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full capitalize flex-shrink-0 ${STATUS_TONE[r.status]}`}>{r.status}</span>
               </div>
               <p className="text-xl font-bold tabular-nums mt-2">{ghs(r.total)}</p>
               <p className="text-sm text-gray-600">{scheduleText(r)} · {r.mode === 'send' ? 'sent automatically' : 'as a draft'}</p>
               <p className="text-xs text-gray-400 mt-1">{r.status === 'active' && r.next_run ? `Next: ${longDate(r.next_run)}` : r.status === 'paused' ? 'Paused' : 'Finished'} · {r.count} made</p>
               {r.last_error && <p className="text-xs text-red-700 mt-1">{r.last_error}</p>}
-            </button>
+            </div>
           ))}
         </div>
       )}
@@ -339,7 +354,7 @@ function RecurringTab({ manager }: { manager: boolean }) {
                 {open.status === 'active' ? <button className="btn-secondary" disabled={!!busy} onClick={() => setStatus('paused')}><Pause className="w-4 h-4" />Pause</button>
                   : <button className="btn-secondary" disabled={!!busy} onClick={() => setStatus('active')}><Play className="w-4 h-4" />Resume</button>}
                 {open.count > 0 ? <button className="btn-secondary text-red-600" disabled={!!busy} onClick={() => setStatus('ended')}><Square className="w-4 h-4" />End</button>
-                  : <button className="btn-secondary text-red-600" onClick={() => setRemoving(true)}><Trash2 className="w-4 h-4" />Delete</button>}
+                  : <button className="btn-secondary text-red-600" onClick={() => setRemoving(open)}><Trash2 className="w-4 h-4" />Delete</button>}
               </div>
             )}
             <div>
@@ -361,7 +376,10 @@ function RecurringTab({ manager }: { manager: boolean }) {
       </Modal>
 
       <RecurringEditor editing={editing} onClose={() => setEditing(null)} onSaved={r => { setEditing(null); setOpenId(r.id); refresh(); }} />
-      <ConfirmDialog open={removing} onClose={() => setRemoving(false)} onConfirm={remove} danger title="Delete this recurring invoice?" message="It has not made any invoices yet, so nothing else changes." />
+      <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} onConfirm={remove} danger
+        title={removing && removing.count > 0 ? 'End this recurring invoice?' : 'Delete this recurring invoice?'}
+        message={removing && removing.count > 0 ? `It has made ${removing.count} invoice${removing.count === 1 ? '' : 's'}, so it is ended rather than deleted: no more invoices, and the ones it made stay as they are.` : 'It has not made any invoices yet, so nothing else changes.'}
+        confirmLabel={removing && removing.count > 0 ? 'End it' : 'Delete'} />
     </>
   );
 }

@@ -6,7 +6,9 @@ import { Plus, Download, RefreshCw, Trash2, FileText, Search, DollarSign } from 
 const CedisIcon = ({ className }: { className?: string }) => (
   <span className={`font-bold font-serif leading-none flex items-center justify-center ${className}`}>₵</span>
 );
-import { EmptyState, Modal, Spinner, StatCard, toast } from '@/components/ui';
+import { ConfirmDialog, EmptyState, Modal, Spinner, StatCard, toast } from '@/components/ui';
+import RowActions from '@/components/ui/RowActions';
+import { useAuth } from '@/lib/auth';
 import api, { apiCache } from '@/lib/api';
 
 function fmt(n: number | string | undefined | null) {
@@ -23,6 +25,8 @@ const STATUS_COLORS: Record<string, string> = {
   void: 'text-gray-400',
 };
 
+type InvoiceLine = { description?: string; quantity?: number; unit_price?: number; tax_rate?: number };
+type InvoiceRow = { id: string; invoice_number: string; status: string; customer_name?: string; customer_email?: string; due_date?: string; notes?: string; amount_paid?: number; lines?: InvoiceLine[] };
 const EMPTY_LINE = { description: '', quantity: '1', unit_price: '', tax_rate: '0' };
 
 interface Props {
@@ -36,6 +40,11 @@ export default function AccountingInvoicesPanel({ onDataChange }: Props) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [voidTarget, setVoidTarget] = useState<InvoiceRow | null>(null);
+  const { can } = useAuth();
+  const mayEdit = can('accounting', 'edit', ['accountant', 'sales_staff']);
+  const mayVoid = can('accounting', 'delete', ['accountant']);
   const [form, setForm] = useState({
     customer_name: '',
     customer_email: '',
@@ -91,16 +100,22 @@ export default function AccountingInvoicesPanel({ onDataChange }: Props) {
         unit_price: parseFloat(l.unit_price) || 0,
         tax_rate: parseFloat(l.tax_rate) || 0,
       }));
-      await api.post('/invoices', { ...form, lines });
-      toast.success('Invoice created');
+      if (editingId) {
+        await api.put(`/invoices/${editingId}`, { ...form, lines });
+        toast.success('Invoice updated');
+      } else {
+        await api.post('/invoices', { ...form, lines });
+        toast.success('Invoice created');
+      }
       setCreateOpen(false);
+      setEditingId(null);
       setForm({ customer_name: '', customer_email: '', due_date: '', notes: '', lines: [{ ...EMPTY_LINE }] });
       apiCache.invalidate('/invoices');
       apiCache.invalidate('/accounting/summary');
       load();
       onDataChange?.();
     } catch (e: any) {
-      toast.error(e.response?.data?.message || 'Create failed');
+      toast.error(e.response?.data?.message || 'Save failed');
     } finally {
       setSaving(false);
     }
@@ -119,8 +134,22 @@ export default function AccountingInvoicesPanel({ onDataChange }: Props) {
     }
   };
 
+  const openEdit = (inv: InvoiceRow) => {
+    setEditingId(inv.id);
+    setForm({
+      customer_name: inv.customer_name || '', customer_email: inv.customer_email || '',
+      due_date: inv.due_date ? String(inv.due_date).slice(0, 10) : '', notes: inv.notes || '',
+      lines: (inv.lines || []).map((l) => ({ description: l.description || '', quantity: String(l.quantity ?? 1), unit_price: String(l.unit_price ?? ''), tax_rate: String(l.tax_rate ?? 0) })),
+    });
+    setCreateOpen(true);
+  };
+
+  const closeForm = () => {
+    setCreateOpen(false);
+    if (editingId) { setEditingId(null); setForm({ customer_name: '', customer_email: '', due_date: '', notes: '', lines: [{ ...EMPTY_LINE }] }); }
+  };
+
   const voidInvoice = async (id: string) => {
-    if (!confirm('Void this invoice?')) return;
     try {
       await api.patch(`/invoices/${id}/void`);
       toast.success('Invoice voided');
@@ -266,8 +295,10 @@ export default function AccountingInvoicesPanel({ onDataChange }: Props) {
                             {inv.payments?.length > 0 && (
                               <button type="button" onClick={() => setHistoryTarget(inv)} className="text-xs text-[#0D3B6E] hover:bg-[#0D3B6E]/8 px-2 py-1 rounded hidden md:inline-block">History</button>
                             )}
-                            {['draft', 'sent', 'overdue'].includes(inv.status) && (
-                              <button type="button" onClick={() => voidInvoice(inv.id)} className="text-xs text-red-500 hover:bg-red-50 px-2 py-1 rounded hidden md:inline-block">Void</button>
+                            {inv.status !== 'void' && inv.status !== 'paid' && (
+                              <RowActions label={inv.invoice_number} deleteTitle="Void"
+                                canEdit={mayEdit && inv.status === 'draft'} canDelete={mayVoid && !(inv.amount_paid > 0)}
+                                onEdit={() => openEdit(inv)} onDelete={() => setVoidTarget(inv)} />
                             )}
                           </div>
                         </td>
@@ -281,7 +312,7 @@ export default function AccountingInvoicesPanel({ onDataChange }: Props) {
         </>
       )}
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="New invoice" size="lg">
+      <Modal open={createOpen} onClose={closeForm} title={editingId ? 'Edit draft invoice' : 'New invoice'} size="lg">
         <div className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div><label className="form-label">Customer name *</label><input className="form-input" value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} /></div>
@@ -311,10 +342,15 @@ export default function AccountingInvoicesPanel({ onDataChange }: Props) {
           </div>
         </div>
         <div className="flex flex-col-reverse sm:flex-row gap-3 justify-end mt-6">
-          <button type="button" className="btn-secondary" onClick={() => setCreateOpen(false)}>Cancel</button>
-          <button type="button" className="btn-primary" onClick={saveInvoice} disabled={saving}>{saving ? 'Saving…' : 'Create invoice'}</button>
+          <button type="button" className="btn-secondary" onClick={closeForm}>Cancel</button>
+          <button type="button" className="btn-primary" onClick={saveInvoice} disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create invoice'}</button>
         </div>
       </Modal>
+
+      <ConfirmDialog open={!!voidTarget} onClose={() => setVoidTarget(null)} onConfirm={() => voidTarget && voidInvoice(voidTarget.id)} danger confirmLabel="Void invoice"
+        title={`Void ${voidTarget?.invoice_number || 'invoice'}?`}
+        message={voidTarget?.status === 'draft' ? 'It was never sent, so nothing is in the books. It stays on the list marked void.'
+          : 'The sale is reversed in the books and the customer no longer owes it. It stays on the list marked void.'} />
 
       <Modal open={!!payTarget} onClose={() => setPayTarget(null)} title={`Record payment — ${payTarget?.invoice_number}`} size="sm">
         <div className="space-y-3">

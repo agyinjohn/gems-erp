@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Plus, Search, Download, FileText, AlertTriangle, Eye, Ban, CheckCircle2, DollarSign,
+  Plus, Search, Download, FileText, AlertTriangle, Eye, CheckCircle2, DollarSign,
 } from 'lucide-react';
 
 const CedisIcon = ({ className }: { className?: string }) => (
   <span className={`font-bold font-serif leading-none flex items-center justify-center ${className}`}>₵</span>
 );
 import { Modal, EmptyState, Spinner, StatCard, toast } from '@/components/ui';
+import RowActions from '@/components/ui/RowActions';
+import { useAuth } from '@/lib/auth';
 import api, { apiCache } from '@/lib/api';
 
 function fmt(n: number | string | undefined) {
@@ -38,6 +40,11 @@ const AGING_COLORS: Record<string, string> = {
   over_90: 'border-gray-200 text-gray-700',
 };
 
+type BillRow = {
+  id: string; vendor_name?: string; issue_date?: string; due_date?: string; notes?: string;
+  expense_account_id?: string | { _id: string } | null; lines?: { description?: string; quantity?: number; unit_price: number; tax_rate?: number }[];
+};
+
 const emptyForm = () => ({
   vendor_name: '',
   issue_date: new Date().toISOString().split('T')[0],
@@ -62,6 +69,11 @@ export default function AccountingVendorBillsPanel({ onDataChange }: Props) {
   const [agingFilter, setAgingFilter] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
+  // The draft bill being changed; multi-line bills keep their lines and only the details change.
+  const [editing, setEditing] = useState<{ id: string; multiLine: boolean } | null>(null);
+  const { can } = useAuth();
+  const mayEdit = can('accounting', 'edit', ['accountant']);
+  const mayVoid = can('accounting', 'delete', ['accountant']);
   const [form, setForm] = useState(emptyForm());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -111,33 +123,55 @@ export default function AccountingVendorBillsPanel({ onDataChange }: Props) {
     return () => clearTimeout(t);
   }, [load, search]);
 
+  const openEdit = (b: BillRow) => {
+    const lines = b.lines || [];
+    const one = lines.length <= 1 ? lines[0] : null;
+    setEditing({ id: b.id, multiLine: lines.length > 1 });
+    setForm({
+      vendor_name: b.vendor_name || '',
+      issue_date: b.issue_date ? String(b.issue_date).slice(0, 10) : '',
+      due_date: b.due_date ? String(b.due_date).slice(0, 10) : '',
+      description: one?.description || '',
+      amount: one ? String(one.unit_price * (one.quantity || 1)) : '',
+      tax_rate: one ? String(one.tax_rate || 0) : '0',
+      expense_account_id: !b.expense_account_id ? '' : typeof b.expense_account_id === 'string' ? b.expense_account_id : b.expense_account_id._id,
+      notes: b.notes || '',
+    });
+    setError('');
+    setModalOpen(true);
+  };
+  const closeForm = () => { setModalOpen(false); if (editing) { setEditing(null); setForm(emptyForm()); } };
+
   const saveBill = async () => {
-    if (!form.vendor_name.trim() || !form.due_date || !form.amount) {
+    if (!form.vendor_name.trim() || !form.due_date || (!editing?.multiLine && !form.amount)) {
       setError('Vendor name, due date, and amount are required.');
       return;
     }
     setSaving(true);
     setError('');
     try {
-      await api.post('/vendor-bills', {
+      const body = {
         vendor_name: form.vendor_name.trim(),
         issue_date: form.issue_date,
         due_date: form.due_date,
         notes: form.notes,
         expense_account_id: form.expense_account_id || null,
-        lines: [{
+        ...(editing?.multiLine ? {} : { lines: [{
           description: form.description || 'Vendor bill',
           quantity: 1,
           unit_price: parseFloat(form.amount),
           tax_rate: parseFloat(form.tax_rate) || 0,
-        }],
-      });
-      toast.success('Vendor bill created');
+        }] }),
+      };
+      if (editing) await api.put(`/vendor-bills/${editing.id}`, body);
+      else await api.post('/vendor-bills', body);
+      toast.success(editing ? 'Bill updated' : 'Vendor bill created');
       setModalOpen(false);
+      setEditing(null);
       load();
       onDataChange?.();
     } catch (e: any) {
-      setError(e.response?.data?.message || 'Create failed');
+      setError(e.response?.data?.message || 'Save failed');
     } finally {
       setSaving(false);
     }
@@ -298,12 +332,11 @@ export default function AccountingVendorBillsPanel({ onDataChange }: Props) {
                           <Eye className="w-3.5 h-3.5" />
                         </button>
                         {b.status === 'draft' && (
-                          <>
-                            <button type="button" onClick={() => postBill(b)} className="text-xs font-semibold text-white bg-[#0D3B6E] hover:bg-[#1A5294] px-2 py-1 rounded-lg">Post</button>
-                            <button type="button" onClick={() => setVoidTarget(b)} className="p-1.5 hover:bg-red-50 rounded text-red-400" title="Void">
-                              <Ban className="w-3.5 h-3.5" />
-                            </button>
-                          </>
+                          <button type="button" onClick={() => postBill(b)} className="text-xs font-semibold text-white bg-[#0D3B6E] hover:bg-[#1A5294] px-2 py-1 rounded-lg">Post</button>
+                        )}
+                        {b.status !== 'void' && !(parseFloat(b.amount_paid) > 0) && (
+                          <RowActions label={b.bill_number} deleteTitle="Void" canEdit={mayEdit && b.status === 'draft'} canDelete={mayVoid}
+                            onEdit={() => openEdit(b)} onDelete={() => setVoidTarget(b)} />
                         )}
                         {['posted', 'partially_paid'].includes(b.status) && parseFloat(b.amount_due) > 0 && (
                           <button
@@ -328,7 +361,7 @@ export default function AccountingVendorBillsPanel({ onDataChange }: Props) {
         Posting creates: Dr expense account · Cr Accounts Payable (2001). Payment: Dr AP · Cr Cash (1001).
       </p>
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="New vendor bill" size="lg">
+      <Modal open={modalOpen} onClose={closeForm} title={editing ? 'Edit draft bill' : 'New vendor bill'} size="lg">
         {error && <div className="bg-red-50 text-red-700 px-3 py-2 rounded-lg text-sm mb-4">{error}</div>}
         <div className="space-y-3">
           <div><label className="form-label">Vendor name *</label><input className="form-input" value={form.vendor_name} onChange={(e) => setForm({ ...form, vendor_name: e.target.value })} /></div>
@@ -336,11 +369,15 @@ export default function AccountingVendorBillsPanel({ onDataChange }: Props) {
             <div><label className="form-label">Issue date</label><input type="date" className="form-input" value={form.issue_date} onChange={(e) => setForm({ ...form, issue_date: e.target.value })} /></div>
             <div><label className="form-label">Due date *</label><input type="date" className="form-input" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></div>
           </div>
+          {editing?.multiLine ? (
+            <p className="text-xs text-gray-600 bg-gray-50 rounded-lg px-3 py-2">This bill has several lines, which stay as they are. Change the details here, or void it and enter it again to change the lines.</p>
+          ) : (<>
           <div><label className="form-label">Line description</label><input className="form-input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g. Office supplies" /></div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div><label className="form-label">Amount (GH₵) *</label><input type="number" step="0.01" className="form-input" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></div>
             <div><label className="form-label">VAT %</label><input type="number" step="0.01" className="form-input" value={form.tax_rate} onChange={(e) => setForm({ ...form, tax_rate: e.target.value })} /></div>
           </div>
+          </>)}
           <div>
             <label className="form-label">Expense GL account</label>
             <select className="form-input" value={form.expense_account_id} onChange={(e) => setForm({ ...form, expense_account_id: e.target.value })}>
@@ -353,8 +390,8 @@ export default function AccountingVendorBillsPanel({ onDataChange }: Props) {
           <div><label className="form-label">Notes</label><textarea className="form-input" rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
         </div>
         <div className="flex gap-3 justify-end mt-6">
-          <button type="button" className="btn-secondary" onClick={() => setModalOpen(false)}>Cancel</button>
-          <button type="button" className="btn-primary" onClick={saveBill} disabled={saving}>{saving ? 'Saving…' : 'Create bill'}</button>
+          <button type="button" className="btn-secondary" onClick={closeForm}>Cancel</button>
+          <button type="button" className="btn-primary" onClick={saveBill} disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Create bill'}</button>
         </div>
       </Modal>
 
@@ -430,8 +467,10 @@ export default function AccountingVendorBillsPanel({ onDataChange }: Props) {
         )}
       </Modal>
 
-      <Modal open={!!voidTarget} onClose={() => setVoidTarget(null)} title="Void draft bill?" size="sm">
-        <p className="text-sm text-gray-600 mb-4">Void <strong>{voidTarget?.bill_number}</strong>? This cannot be undone.</p>
+      <Modal open={!!voidTarget} onClose={() => setVoidTarget(null)} title={`Void ${voidTarget?.bill_number || 'bill'}?`} size="sm">
+        <p className="text-sm text-gray-600 mb-4">{voidTarget?.status === 'draft'
+          ? <>Void <strong>{voidTarget?.bill_number}</strong>? It was never posted, so nothing is in the books.</>
+          : <>Void <strong>{voidTarget?.bill_number}</strong>? Its entry in the books is reversed and you no longer owe it. It stays on the list marked void.</>}</p>
         <div className="flex gap-3 justify-end">
           <button type="button" className="btn-secondary" onClick={() => setVoidTarget(null)} disabled={voiding}>Cancel</button>
           <button type="button" className="btn-primary bg-red-600 hover:bg-red-700" onClick={confirmVoid} disabled={voiding}>{voiding ? 'Voiding…' : 'Void bill'}</button>
