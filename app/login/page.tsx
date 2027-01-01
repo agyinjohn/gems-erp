@@ -131,7 +131,7 @@ export default function LoginPage() {
           <div className="relative flex h-full flex-col justify-center lg:max-w-[300px]">
             <Link href="/" aria-label="GEMS home" className="mb-4 inline-flex w-fit flex-col leading-tight lg:mb-10">
               <span className="text-xl font-bold tracking-tight">GEMS</span>
-              <span className="text-[11px] text-blue-100/80">GTHINK Enterprise Management</span>
+              <span className="text-[11px] text-blue-100/80">GTHINK Enterprise Management System</span>
             </Link>
             <p className="text-xl font-bold leading-snug tracking-tight lg:text-[30px] lg:leading-tight">
               Welcome back.
