@@ -44,7 +44,7 @@ const SECTIONS: { title: string; items: { href: string; label: string; text: str
     title: 'Account',
     items: [
       { href: '/billing', label: 'Billing and plan', text: 'Your plan, payments and saved card', icon: CreditCard },
-      { href: '/data', label: 'Import and export', text: 'Bring in products and staff, or download a backup', icon: Database },
+      { href: '/data', label: 'Import and export', text: 'Bring in records, download a backup, or clear old data', icon: Database },
       { href: '/activity', label: 'Activity log', text: 'Who changed what, and when', icon: Activity },
     ],
   },
