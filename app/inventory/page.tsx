@@ -911,6 +911,10 @@ export default function InventoryPage() {
                 key: 'stock',
                 label: 'Stock',
                 render: (_, p) => {
+                  // Services and bundles hold no stock of their own.
+                  if (p.item_type === 'service' || p.item_type === 'bundle') {
+                    return <span className="text-xs text-gray-400">No stock kept</span>;
+                  }
                   const isLow = p.stock_qty <= p.low_stock_threshold;
                   const isOut = p.stock_qty === 0;
                   const stockPct = Math.min(100, Math.round((p.stock_qty / Math.max(p.low_stock_threshold * 3, 1)) * 100));
