@@ -2,7 +2,7 @@
 
 import { useEffect, useState, Fragment } from 'react';
 import { Modal, EmptyState, Spinner, toast } from '@/components/ui';
-import { Plus, Search, DollarSign, CheckCircle, XCircle, Calendar, Users, Clock, Umbrella, Banknote, Edit2, UserX, FileText, Download, Eye, Send, Trash2 } from 'lucide-react';
+import { Plus, Search, DollarSign, CheckCircle, XCircle, Calendar, Users, Clock, Umbrella, Banknote, Edit2, UserX, UserCheck, FileText, Download, Eye, Send, Trash2 } from 'lucide-react';
 import api, { apiCache } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { RowActions } from '@/components/ui';
@@ -93,10 +93,11 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
     if (section === 'payroll') return !apiCache.get('/payroll');
     return true;
   });
-  const [modal, setModal] = useState<'add_emp'|'edit_emp'|'terminate'|'emp_detail'|'add_payroll'|'pay_run'|'payroll_detail'|'add_leave'|'add_attendance'|'add_loan'|'manage_holidays'|'manage_leave_types'|'add_appraisal'|'appraisal_detail'|null>(null);
+  const [modal, setModal] = useState<'add_emp'|'edit_emp'|'terminate'|'reinstate'|'emp_detail'|'add_payroll'|'pay_run'|'payroll_detail'|'add_leave'|'add_attendance'|'add_loan'|'manage_holidays'|'manage_leave_types'|'add_appraisal'|'appraisal_detail'|null>(null);
   const [editingEmployee, setEditingEmployee] = useState<any>(null);
   const [detailEmployee, setDetailEmployee] = useState<any>(null);
   const [terminateTarget, setTerminateTarget] = useState<any>(null);
+  const [reinstateReason, setReinstateReason] = useState('');
   const [terminateForm, setTerminateForm] = useState({ end_date: new Date().toISOString().slice(0, 10), reason: '' });
   const [payrollDetail, setPayrollDetail] = useState<any>(null);
   const [hrConfirm, setHrConfirm] = useState<{
@@ -421,6 +422,25 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
     setTerminateTarget(e);
     setTerminateForm({ end_date: new Date().toISOString().slice(0, 10), reason: '' });
     setModal('terminate');
+  };
+
+  const openReinstate = (e: typeof terminateTarget) => {
+    setTerminateTarget(e);
+    setReinstateReason('');
+    setModal('reinstate');
+  };
+
+  const confirmReinstate = async () => {
+    if (!terminateTarget) return;
+    if (!reinstateReason.trim()) { toast.error('Say why this employee is being reinstated'); return; }
+    setSaving(true);
+    try {
+      const r = await api.patch(`/employees/${terminateTarget.id}/reinstate`, { reason: reinstateReason.trim() });
+      toast.success(r.data?.message || 'Employee reinstated');
+      setModal(null);
+      reloadSection('/employees');
+    } catch (err) { toast.error((err as { response?: { data?: { message?: string } } }).response?.data?.message || 'Could not reinstate'); }
+    finally { setSaving(false); }
   };
 
   const openDetail = async (e: any) => {
@@ -1330,6 +1350,9 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
                             <button onClick={() => openDetail(e)} title="Documents" aria-label={`Documents for ${e.name}`} className="p-1.5 hover:bg-[#0D3B6E]/8 rounded-lg text-[#0D3B6E]"><FileText className="w-4 h-4"/></button>
                             {e.status !== 'terminated' && hrEdit && (
                               <button onClick={() => openTerminate(e)} title="Terminate" aria-label={`Terminate ${e.name}`} className="p-1.5 hover:bg-red-50 rounded-lg text-red-500"><UserX className="w-4 h-4"/></button>
+                            )}
+                            {e.status === 'terminated' && hrEdit && (
+                              <button onClick={() => openReinstate(e)} title="Reinstate" aria-label={`Reinstate ${e.name}`} className="p-1.5 hover:bg-green-50 rounded-lg text-green-600"><UserCheck className="w-4 h-4"/></button>
                             )}
                           </RowActions>
                         </td>
@@ -2709,6 +2732,22 @@ export default function HrWorkspace({ section }: HrWorkspaceProps) {
         <div className="flex gap-3 justify-end mt-6">
           <button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
           <button className="btn-primary bg-red-600 hover:bg-red-700" onClick={confirmTerminate} disabled={saving}>{saving ? 'Processing…' : 'Confirm termination'}</button>
+        </div>
+      </Modal>
+
+      <Modal open={modal==='reinstate'} onClose={() => setModal(null)} title={`Reinstate ${terminateTarget?.name || ''}`} size="sm">
+        <p className="text-sm text-gray-600 mb-3">
+          {terminateTarget?.name} becomes active again and is included in payroll from the next run. Their past records stay as they are.
+        </p>
+        {terminateTarget?.termination_reason && (
+          <p className="text-xs text-gray-500 mb-3">Terminated{terminateTarget?.end_date ? ` on ${new Date(terminateTarget.end_date).toLocaleDateString()}` : ''}: {terminateTarget.termination_reason}</p>
+        )}
+        <label htmlFor="reinstate-reason" className="form-label">Reason *</label>
+        <textarea id="reinstate-reason" className="form-input" rows={3} value={reinstateReason} onChange={e => setReinstateReason(e.target.value)} placeholder="Terminated by mistake, rehired…" />
+        <p className="text-xs text-gray-500 mt-3">Their login was removed when they left. To let them sign in again, add them under Team after reinstating.</p>
+        <div className="flex gap-3 justify-end mt-6">
+          <button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
+          <button className="btn-primary" onClick={confirmReinstate} disabled={saving}>{saving ? 'Reinstating…' : 'Reinstate'}</button>
         </div>
       </Modal>
 
