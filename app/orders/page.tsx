@@ -335,8 +335,8 @@ export default function OrdersPage() {
             <X className="w-4 h-4" />
           </button>
         )}
-        <button type="button" className="btn-primary shrink-0 flex items-center gap-1.5 text-sm py-2 px-3" onClick={openNewOrder}>
-          <Plus className="w-4 h-4" /> Record sale
+        <button type="button" className="btn-primary shrink-0 p-2" onClick={openNewOrder} title="Record sale" aria-label="Record sale">
+          <Plus className="w-4 h-4" />
         </button>
         <Link href="/daily-sales" className="btn-secondary shrink-0 flex items-center gap-1.5 text-xs py-2 px-3" title="Daily Sales Report">
           <BarChart2 className="w-4 h-4" />
