@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useAuth, type TwoFactorChallenge } from '@/lib/auth';
 import api from '@/lib/api';
 import {
-  Loader2, ArrowRight, ArrowLeft, KeyRound, Package, Mail, Lock, Check,
+  Loader2, ArrowRight, ArrowLeft, KeyRound, Mail, Lock, LifeBuoy, ShieldCheck,
   ChevronDown, AlertCircle, CheckCircle2,
 } from 'lucide-react';
 
@@ -121,44 +121,31 @@ export default function LoginPage() {
   const link = 'font-medium text-[#0D3B6E] hover:text-[#0a2f59] hover:underline underline-offset-2';
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-gradient-to-b from-[#1a5294] to-[#0D3B6E] px-4 py-8 sm:px-6">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-white px-4 py-8 sm:px-6">
       <main className="flex w-full justify-center">
-      <div className="relative grid w-full max-w-md overflow-hidden lg:max-w-[960px] rounded-2xl bg-white shadow-[0_30px_80px_-20px_rgba(4,20,45,0.55)] lg:min-h-[560px] lg:grid-cols-[1fr_1fr]">
+      <div className="relative grid w-full max-w-md overflow-hidden lg:max-w-[960px] rounded-2xl bg-white border border-gray-200 shadow-[0_24px_60px_-24px_rgba(13,59,110,0.25)] lg:min-h-[560px] lg:grid-cols-[1fr_1fr]">
 
         {/* ── Welcome side: solid shapes in the GEMS blues ── */}
-        <div className="relative isolate overflow-hidden bg-[#0D3B6E] px-7 py-9 text-white lg:overflow-visible lg:bg-transparent lg:px-12 lg:py-0">
-          {/* The big disc whose edge makes the curve into the form side */}
-          <span aria-hidden className="absolute -z-10 hidden lg:block rounded-full bg-gradient-to-br from-[#1a5294] to-[#0D3B6E]"
-            style={{ width: '152%', aspectRatio: '1', left: '-66%', top: '50%', transform: 'translateY(-50%)' }} />
-          {/* On the narrow banner only: one quiet disc for depth */}
-          <span aria-hidden className="absolute -z-10 -bottom-20 -right-12 h-40 w-40 rounded-full bg-[#164a86] lg:hidden" />
+        <div className="relative bg-gradient-to-b from-[#134a85] to-[#0D3B6E] px-7 py-6 text-white lg:px-12 lg:py-0">
 
           <div className="relative flex h-full flex-col justify-center lg:max-w-[300px]">
-            <Link href="/" aria-label="GEMS home" className="mb-6 inline-flex w-fit items-center gap-2.5 lg:mb-10">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white">
-                <Package className="h-5 w-5 text-[#0D3B6E]" aria-hidden />
-              </span>
-              <span className="leading-tight">
-                <span className="block text-lg font-bold tracking-tight">GEMS</span>
-                <span className="block text-[11px] text-blue-100/80">GTHINK Enterprise Management</span>
-              </span>
+            <Link href="/" aria-label="GEMS home" className="mb-4 inline-flex w-fit flex-col leading-tight lg:mb-10">
+              <span className="text-xl font-bold tracking-tight">GEMS</span>
+              <span className="text-[11px] text-blue-100/80">GTHINK Enterprise Management</span>
             </Link>
-            <p className="text-2xl font-bold leading-snug tracking-tight lg:text-[30px] lg:leading-tight">
-              Run your whole business from one place.
+            <p className="text-xl font-bold leading-snug tracking-tight lg:text-[30px] lg:leading-tight">
+              Welcome back.
             </p>
-            <ul className="mt-6 hidden space-y-3 text-sm text-blue-100 sm:block">
-              {[
-                'Sales, stock and accounts kept in step',
-                'Every branch working from the same numbers',
-                'People, payroll and projects alongside',
-              ].map(t => (
-                <li key={t} className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white/15">
-                    <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} aria-hidden />
-                  </span>
-                  {t}
-                </li>
-              ))}
+            <p className="mt-1 text-sm text-blue-100 lg:mt-2">Sign in with the email your company registered for you.</p>
+            <ul className="mt-8 hidden space-y-4 text-sm text-blue-100 sm:block">
+              <li className="flex items-start gap-2.5">
+                <LifeBuoy className="mt-0.5 h-4 w-4 shrink-0 text-white/80" aria-hidden />
+                <span>Can&apos;t sign in? Use &quot;Forgot password?&quot;, or ask your company administrator to reset your access.</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-white/80" aria-hidden />
+                <span>Keep your password to yourself. GEMS will never ask for it by phone, SMS or email.</span>
+              </li>
             </ul>
           </div>
         </div>
@@ -167,12 +154,10 @@ export default function LoginPage() {
         <div className="relative flex items-center px-7 py-10 sm:px-12 lg:py-14">
 
           <div className="relative mx-auto w-full max-w-[340px]">
-            <h1 className="text-[28px] font-bold tracking-tight text-slate-900">
-              {challenge ? 'Enter your code' : 'Sign in'}
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+              {challenge ? 'Enter your code' : 'Sign in to GEMS'}
             </h1>
-            <p className="mt-1.5 text-sm text-slate-500">
-              {challenge ? 'One more step to keep your account safe.' : 'Enter your details to open your workspace.'}
-            </p>
+            {challenge && <p className="mt-1.5 text-sm text-slate-500">One more step to keep your account safe.</p>}
 
             {error && (
               <div role="alert" className="mt-6 flex items-start gap-2.5 rounded-lg bg-red-50 px-3.5 py-3 text-sm text-red-800">
@@ -294,13 +279,10 @@ export default function LoginPage() {
 
             {!challenge && (
               <>
-                <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
-                  <span className="h-px flex-1 bg-slate-200" aria-hidden /> or <span className="h-px flex-1 bg-slate-200" aria-hidden />
-                </div>
-                <Link href="/register"
-                  className="flex h-12 w-full items-center justify-center rounded-lg border-2 border-slate-200 text-sm font-semibold text-slate-700 transition-colors hover:border-[#0D3B6E]/40 hover:text-[#0D3B6E] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0D3B6E]/15">
-                  Create an account
-                </Link>
+                <p className="mt-6 text-center text-sm text-slate-500">
+                  New business?{' '}
+                  <Link href="/register" className="font-semibold text-[#0D3B6E] hover:underline focus-visible:outline-none focus-visible:underline">Create an account</Link>
+                </p>
               </>
             )}
           </div>
@@ -308,11 +290,11 @@ export default function LoginPage() {
       </div>
       </main>
 
-      <p className="mt-6 text-center text-xs text-blue-100/80">
+      <p className="mt-6 text-center text-xs text-gray-500">
         © {new Date().getFullYear()} GTHINK Company Limited ·{' '}
-        <Link href="/privacy" className="hover:text-white">Privacy</Link> ·{' '}
-        <Link href="/terms" className="hover:text-white">Terms</Link> ·{' '}
-        <Link href="/contact" className="hover:text-white">Help</Link>
+        <Link href="/privacy" className="hover:text-[#0D3B6E]">Privacy</Link> ·{' '}
+        <Link href="/terms" className="hover:text-[#0D3B6E]">Terms</Link> ·{' '}
+        <Link href="/contact" className="hover:text-[#0D3B6E]">Help</Link>
       </p>
     </div>
   );
