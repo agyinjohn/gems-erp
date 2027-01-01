@@ -36,8 +36,18 @@ function Footer({ saving, onClose, label }: { saving: boolean; onClose: () => vo
 }
 
 // ── money received ───────────────────────────────────────────────────────────
-export function RecordPaymentModal({ options, onClose, onSaved }: { options: MoneyOptions; onClose: () => void; onSaved: () => void }) {
-  const [form, setForm] = useState({ amount: '', payer_name: '', payer_phone: '', method: 'cash', kind: 'service', received_at: today(), reference: '', description: '' });
+/** A payment recorded by hand, when one is being corrected. */
+export interface ReceivedPayment {
+  _id: string; amount: number; payer_name?: string; payer_phone?: string; method: string; kind?: string;
+  received_at?: string; createdAt: string; reference: string; description?: string;
+}
+
+export function RecordPaymentModal({ options, onClose, onSaved, editing }: { options: MoneyOptions; onClose: () => void; onSaved: () => void; editing?: ReceivedPayment }) {
+  const [form, setForm] = useState(() => editing ? {
+    amount: String(editing.amount), payer_name: editing.payer_name || '', payer_phone: editing.payer_phone || '',
+    method: editing.method, kind: editing.kind || 'other', received_at: (editing.received_at || editing.createdAt).slice(0, 10),
+    reference: editing.reference, description: editing.description || '',
+  } : { amount: '', payer_name: '', payer_phone: '', method: 'cash', kind: 'service', received_at: today(), reference: '', description: '' });
   const [saving, setSaving] = useState(false);
   const branch = useBranchChoice(options.branch_locked);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
@@ -46,8 +56,15 @@ export function RecordPaymentModal({ options, onClose, onSaved }: { options: Mon
     e.preventDefault();
     setSaving(true);
     try {
-      await api.post('/money/received', form, { params: branch.params });
-      toast.success('Payment recorded');
+      if (editing) {
+        const { reference: _ref, ...changes } = form;
+        void _ref;
+        await api.put(`/money/received/${editing._id}`, changes);
+        toast.success('Payment updated');
+      } else {
+        await api.post('/money/received', form, { params: branch.params });
+        toast.success('Payment recorded');
+      }
       onSaved();
     } catch (err) {
       toast.error(errorText(err, 'Could not record the payment'));
@@ -55,9 +72,9 @@ export function RecordPaymentModal({ options, onClose, onSaved }: { options: Mon
   };
 
   return (
-    <Modal open onClose={onClose} title="Record money received">
+    <Modal open onClose={onClose} title={editing ? 'Edit payment' : 'Record money received'}>
       <form onSubmit={submit} className="space-y-4">
-        <p className="text-sm text-gray-500 -mt-1">For money taken outside the till and the online store, such as a job paid in cash or a deposit.</p>
+        <p className="text-sm text-gray-500 -mt-1">{editing ? 'Changing the amount, date or what it is for also corrects the books.' : 'For money taken outside the till and the online store, such as a job paid in cash or a deposit.'}</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="form-label" htmlFor="pay-amount">Amount (GH₵)</label>
@@ -89,15 +106,15 @@ export function RecordPaymentModal({ options, onClose, onSaved }: { options: Mon
           </div>
           <div>
             <label className="form-label" htmlFor="pay-ref">Reference <span className="text-gray-400 font-normal">(optional)</span></label>
-            <input id="pay-ref" className="form-input" maxLength={60} value={form.reference} onChange={set('reference')} placeholder="MoMo ID, cheque no." />
+            <input id="pay-ref" className="form-input" maxLength={60} disabled={!!editing} value={form.reference} onChange={set('reference')} placeholder="MoMo ID, cheque no." />
           </div>
-          {branch.field}
+          {!editing && branch.field}
         </div>
         <div>
           <label className="form-label" htmlFor="pay-desc">Note <span className="text-gray-400 font-normal">(optional)</span></label>
           <textarea id="pay-desc" className="form-input" rows={2} maxLength={500} value={form.description} onChange={set('description')} />
         </div>
-        <Footer saving={saving} onClose={onClose} label="Record payment" />
+        <Footer saving={saving} onClose={onClose} label={editing ? 'Save changes' : 'Record payment'} />
       </form>
     </Modal>
   );
