@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AppLayout from '@/components/layout/AppLayout';
 import api from '@/lib/api';
+import WorkExpenses from '@/components/money/WorkExpenses';
 import { useAuth } from '@/lib/auth';
 import { toast, ConfirmDialog, Modal } from '@/components/ui';
 import { loadProjectTypes, profileFor, FALLBACK, type ProjectTypeProfile } from '@/lib/projectTypes';
@@ -514,6 +515,7 @@ export default function ProjectDetailPage() {
         {openTab === 'programme' && <ProgrammeTab {...tabProps} schedule={schedule} baselines={baselines} />}
         {openTab === 'claims'    && <ClaimsTab    {...tabProps} eot={eot} />}
         {openTab === 'money'     && <MoneyTab     {...tabProps} fin={fin} variations={variations} />}
+        {openTab === 'money' && project && <div className="mt-4"><WorkExpenses work={{ type: 'project', id, name: `${project.code} · ${project.name}` }} /></div>}
         {openTab === 'cashflow'  && cash && <CashflowTab  {...tabProps} cash={cash} />}
         {openTab === 'billing'   && <BillingTab   {...tabProps} billing={billing} />}
         {openTab === 'site'      && <SiteTab      {...tabProps} diary={diary} docs={docs} />}

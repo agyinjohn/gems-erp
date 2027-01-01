@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/team';
 import ImportWizard, { type ImportKind } from '@/components/data/ImportWizard';
+import ClearData from '@/components/data/ClearData';
 
 const ICONS: Record<string, typeof Package> = {
   products: Package, customers: Users, suppliers: Truck, employees: UserCog,
@@ -60,7 +61,7 @@ export default function DataPage() {
   };
 
   return (
-    <AppLayout title="Import & export" subtitle="Bring your records in, and keep your own copy" allowedRoles={['business_owner', 'accountant', 'hr_manager']}>
+    <AppLayout title="Import & export" subtitle="Bring your records in, keep your own copy, or clear old data" allowedRoles={['business_owner', 'accountant', 'hr_manager']}>
       <div className="max-w-4xl space-y-5">
         <div className="card">
           <div className="flex items-start gap-4">
@@ -131,6 +132,8 @@ export default function DataPage() {
             </div>
           </div>
         </div>}
+
+        {owner && <ClearData onBackup={download} backingUp={exporting} />}
       </div>
       <ImportWizard kind={importing} onClose={() => setImporting(null)} onDone={() => setReload(n => n + 1)} />
     </AppLayout>

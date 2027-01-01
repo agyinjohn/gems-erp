@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
 import api from '@/lib/api';
+import WorkExpenses from '@/components/money/WorkExpenses';
 import { useAuth } from '@/lib/auth';
 import { toast, ConfirmDialog, Modal } from '@/components/ui';
 import {
@@ -428,6 +429,8 @@ function JobRow({ job: j, open, overdue, showDue, canManage, isOwner, onToggle, 
           )}
 
           {j.notes && <p className="text-sm text-gray-600 whitespace-pre-wrap"><span className="font-semibold text-gray-700">Notes: </span>{j.notes}</p>}
+
+          <WorkExpenses work={{ type: 'job', id: j.id, name: `${j.code} · ${j.title}` }} value={total} compact />
 
           {canManage && (
             <div className="flex flex-wrap items-center gap-2">

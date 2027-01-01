@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Paperclip, X } from 'lucide-react';
 import { Modal, toast } from '@/components/ui';
 import api from '@/lib/api';
@@ -121,8 +121,46 @@ export function RecordPaymentModal({ options, onClose, onSaved, editing }: { opt
 }
 
 // ── expense ──────────────────────────────────────────────────────────────────
-export function RecordExpenseModal({ options, onClose, onSaved }: { options: MoneyOptions; onClose: () => void; onSaved: (pending: boolean) => void }) {
+export type WorkType = 'project' | 'job' | 'contract';
+export interface WorkRef { type: WorkType; id: string; name: string }
+const WORK_LABEL: Record<WorkType, string> = { project: 'Project', job: 'Job', contract: 'Contract' };
+
+/** Pick the project, job or contract an expense is for, or none. */
+function WorkPicker({ value, onChange }: { value: { type: WorkType | ''; id: string }; onChange: (v: { type: WorkType | ''; id: string }) => void }) {
+  const [lists, setLists] = useState<Record<WorkType, { id: string; name: string }[]> | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get('/money/expense-work').then((r) => { if (live) setLists(r.data.data); }).catch(() => { if (live) setLists({ project: [], job: [], contract: [] }); });
+    return () => { live = false; };
+  }, []);
+  const items = value.type && lists ? lists[value.type] : [];
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label className="form-label" htmlFor="exp-for-type">For a job or project? <span className="text-gray-400 font-normal">(optional)</span></label>
+        <select id="exp-for-type" className="form-input" value={value.type} onChange={(e) => onChange({ type: e.target.value as WorkType | '', id: '' })}>
+          <option value="">No, a general business expense</option>
+          <option value="job">A job</option>
+          <option value="contract">A contract</option>
+          <option value="project">A project</option>
+        </select>
+      </div>
+      {value.type && (
+        <div>
+          <label className="form-label" htmlFor="exp-for-id">Which {WORK_LABEL[value.type].toLowerCase()}?</label>
+          <select id="exp-for-id" className="form-input" required value={value.id} onChange={(e) => onChange({ ...value, id: e.target.value })}>
+            <option value="">{lists ? (items.length ? 'Choose…' : `No open ${value.type}s`) : 'Loading…'}</option>
+            {items.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </select>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function RecordExpenseModal({ options, onClose, onSaved, forWork }: { options: MoneyOptions; onClose: () => void; onSaved: (pending: boolean) => void; forWork?: WorkRef }) {
   const [form, setForm] = useState({ title: '', amount: '', category: 'other', method: 'cash', expense_date: today(), description: '' });
+  const [work, setWork] = useState<{ type: WorkType | ''; id: string }>(forWork ? { type: forWork.type, id: forWork.id } : { type: '', id: '' });
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [saving, setSaving] = useState(false);
   const branch = useBranchChoice(options.branch_locked);
@@ -140,7 +178,7 @@ export function RecordExpenseModal({ options, onClose, onSaved }: { options: Mon
     e.preventDefault();
     setSaving(true);
     try {
-      const r = await api.post('/money/expenses', { ...form, receipt }, { params: branch.params });
+      const r = await api.post('/money/expenses', { ...form, receipt, ...(work.type && work.id ? { for_type: work.type, for_id: work.id } : {}) }, { params: branch.params });
       const pending = r.data?.data?.status === 'pending';
       toast.success(pending ? 'Expense sent for approval' : 'Expense recorded');
       onSaved(pending);
@@ -150,7 +188,7 @@ export function RecordExpenseModal({ options, onClose, onSaved }: { options: Mon
   };
 
   return (
-    <Modal open onClose={onClose} title="Record an expense">
+    <Modal open onClose={onClose} title={forWork ? `Record an expense for ${forWork.name}` : 'Record an expense'}>
       <form onSubmit={submit} className="space-y-4">
         {options.expenses_need_approval && (
           <p className="text-sm rounded-lg bg-amber-50 text-amber-800 px-3 py-2">The owner or accountant approves this before it counts in the books and reports.</p>
@@ -182,6 +220,7 @@ export function RecordExpenseModal({ options, onClose, onSaved }: { options: Mon
           </div>
           {branch.field}
         </div>
+        {!forWork && <WorkPicker value={work} onChange={setWork} />}
         <div>
           <label className="form-label" htmlFor="exp-desc">Note <span className="text-gray-400 font-normal">(optional)</span></label>
           <textarea id="exp-desc" className="form-input" rows={2} maxLength={2000} value={form.description} onChange={set('description')} />

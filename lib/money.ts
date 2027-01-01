@@ -23,6 +23,8 @@ export interface ExpenseRow {
   description: string;
   date: string;
   has_receipt: boolean;
+  /** The job, contract or project it is for, if any. */
+  for?: { type: 'project' | 'job' | 'contract'; id: string; name: string } | null;
   branch_id: string | null;
   branch_name: string | null;
   recorded_by: string;
