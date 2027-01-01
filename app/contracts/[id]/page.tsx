@@ -17,8 +17,9 @@ import PaymentScheduleTab from '@/components/contracts/PaymentScheduleTab';
 import SignatoriesTab from '@/components/contracts/SignatoriesTab';
 import DocumentsTab from '@/components/contracts/DocumentsTab';
 import NotesTab from '@/components/contracts/NotesTab';
+import WorkExpenses from '@/components/money/WorkExpenses';
 
-type TabKey = 'overview' | 'projects' | 'schedule' | 'signatories' | 'documents' | 'notes';
+type TabKey = 'overview' | 'projects' | 'schedule' | 'expenses' | 'signatories' | 'documents' | 'notes';
 
 const STATUS_STYLE: Record<string, string> = {
   draft:      'bg-gray-100 text-gray-600',
@@ -43,6 +44,7 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'overview',    label: 'Overview' },
   { key: 'projects',    label: 'Work' },
   { key: 'schedule',    label: 'Payment schedule' },
+  { key: 'expenses',    label: 'Expenses' },
   { key: 'signatories', label: 'Signatories' },
   { key: 'documents',   label: 'Documents' },
   { key: 'notes',       label: 'Notes' },
@@ -233,6 +235,7 @@ export default function ContractDetailPage() {
         {tab === 'signatories' && <SignatoriesTab contract={contract} canManage={canManage} reload={load} />}
         {tab === 'documents'   && <DocumentsTab contract={contract} canManage={canManage} reload={load} />}
         {tab === 'notes'       && <NotesTab contract={contract} canManage={canManage} reload={load} />}
+        {tab === 'expenses'    && <WorkExpenses work={{ type: 'contract', id: String(contract._id || contract.id), name: `${contract.contract_number} · ${contract.title}` }} value={Number(contract.value) || 0} />}
 
         <ConfirmDialog
           open={!!confirm}

@@ -7,6 +7,11 @@ import RowActions from '@/components/ui/RowActions';
 import { useAuth } from '@/lib/auth';
 import api, { apiCache } from '@/lib/api';
 import Link from 'next/link';
+
+interface SaleLine { product_id: string; quantity: number; custom?: boolean; description?: string; unit_price?: string }
+interface SaleForm { customer_name: string; customer_email: string; customer_phone: string; delivery_address: string; payment_status: string; payment_method: string; sale_date: string; items: SaleLine[] }
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const emptySale = (): SaleForm => ({ customer_name: '', customer_email: '', customer_phone: '', delivery_address: '', payment_status: 'paid', payment_method: 'cash', sale_date: todayStr(), items: [{ product_id: '', quantity: 1 }] });
 import InvoiceModal from '@/components/InvoiceModal';
 import ResponsiveTable from '@/components/ui/ResponsiveTable';
 
@@ -30,10 +35,10 @@ const STATUS_OPTIONS = ['pending', 'in_progress', 'processing', 'shipped', 'deli
 type OrderRow = {
   id?: string; _id?: string; order_number: string; source?: string; status?: string; payment_status?: string;
   customer_name?: string; customer_email?: string; customer_phone?: string; delivery_address?: string;
-  total?: number; refund_amount?: number; items?: { product_id: string; quantity: number }[];
+  total?: number; refund_amount?: number; items?: { product_id: string | null; product_name?: string; unit_price?: number; quantity: number }[];
 };
 type ProductOpt = { id: string; name: string; price: number };
-type EditLine = { product_id: string; quantity: number };
+type EditLine = { product_id: string; quantity: number; custom?: boolean; description?: string; unit_price?: string };
 type EditForm = { customer_name: string; customer_email: string; customer_phone: string; delivery_address: string; items: EditLine[] | null };
 const errText = (e: unknown, fallback: string) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
 
@@ -65,7 +70,7 @@ export default function OrdersPage() {
   const [payModal, setPayModal] = useState<any>(null);
   const [payMethod, setPayMethod] = useState('cash');
   const [statusConfirmOpen, setStatusConfirmOpen] = useState(false);
-  const [form, setForm]             = useState({ customer_name:'', customer_email:'', customer_phone:'', delivery_address:'', payment_status:'paid', payment_method:'cash', items:[{ product_id:'', quantity:1 }] });
+  const [form, setForm]             = useState<SaleForm>(emptySale());
 
   // Filters change faster than answers arrive; only the latest one may land.
   const requestSeq = useRef(0);
@@ -147,10 +152,7 @@ export default function OrdersPage() {
   const hasFilters = search || filterStatus || filterSource || dateFrom || dateTo;
 
   const openNewOrder = () => {
-    setForm({
-      customer_name: '', customer_email: '', customer_phone: '', delivery_address: '',
-      payment_status: 'paid', payment_method: 'cash', items: [{ product_id: '', quantity: 1 }],
-    });
+    setForm(emptySale());
     setError('');
     setModal('add');
   };
@@ -173,11 +175,13 @@ export default function OrdersPage() {
   const openStatus = (o: any) => { setSelected(o); setNewStatus(o.status); setModal('status'); };
 
   const addItem    = () => setForm({ ...form, items: [...form.items, { product_id:'', quantity:1 }] });
+  const addOther   = () => setForm({ ...form, items: [...form.items, { product_id:'', quantity:1, custom: true, description: '', unit_price: '' }] });
   const removeItem = (i: number) => setForm({ ...form, items: form.items.filter((_,idx) => idx !== i) });
   const updateItem = (i: number, key: string, val: any) => {
     const items = [...form.items]; items[i] = { ...items[i], [key]: val }; setForm({ ...form, items });
   };
   const getTotal = () => form.items.reduce((sum, item) => {
+    if (item.custom) return sum + (Number(item.unit_price) || 0) * (item.quantity || 0);
     const p = products.find((pr:any) => pr.id == item.product_id);
     return sum + (p ? p.price * item.quantity : 0);
   }, 0);
@@ -185,9 +189,14 @@ export default function OrdersPage() {
   const createOrder = async () => {
     setSaving(true); setError('');
     try {
-      await api.post('/orders', { ...form, items: form.items.filter(i => i.product_id) });
-      toast.success('Order created'); setModal(null); load();
-    } catch(e:any) { toast.error(e.response?.data?.message || 'Error creating order'); }
+      const items = form.items
+        .filter(i => (i.custom ? i.description?.trim() : i.product_id))
+        .map(i => (i.custom ? { description: i.description?.trim(), unit_price: Number(i.unit_price), quantity: i.quantity } : { product_id: i.product_id, quantity: i.quantity }));
+      if (!items.length) { toast.error('Add at least one item.'); return; }
+      const { items: _drop, ...rest } = form; void _drop;
+      await api.post('/orders', { ...rest, customer_name: form.customer_name.trim() || 'Walk-in customer', items });
+      toast.success('Sale recorded'); setModal(null); load();
+    } catch(e:any) { toast.error(e.response?.data?.message || 'Could not record the sale'); }
     finally { setSaving(false); }
   };
 
@@ -228,7 +237,7 @@ export default function OrdersPage() {
     setEditForm({
       customer_name: o.customer_name || '', customer_email: o.customer_email || '',
       customer_phone: o.customer_phone || '', delivery_address: o.delivery_address || '',
-      items: itemsEditable(o) ? (o.items || []).map(i => ({ product_id: String(i.product_id), quantity: i.quantity })) : null,
+      items: itemsEditable(o) ? (o.items || []).map(i => (i.product_id ? { product_id: String(i.product_id), quantity: i.quantity } : { product_id: '', quantity: i.quantity, custom: true, description: i.product_name || '', unit_price: String(i.unit_price ?? '') })) : null,
     });
   };
 
@@ -240,7 +249,7 @@ export default function OrdersPage() {
         customer_name: editForm.customer_name, customer_email: editForm.customer_email,
         customer_phone: editForm.customer_phone, delivery_address: editForm.delivery_address,
       };
-      if (editForm.items) body.items = editForm.items.filter(i => i.product_id && i.quantity > 0);
+      if (editForm.items) body.items = editForm.items.filter(i => (i.custom ? i.description?.trim() : i.product_id) && i.quantity > 0).map(i => (i.custom ? { description: i.description?.trim(), unit_price: Number(i.unit_price), quantity: i.quantity } : { product_id: i.product_id, quantity: i.quantity }));
       await api.put(`/orders/${editing?.id || editing?._id}`, body);
       await load(true);
       setEditing(null);
@@ -262,6 +271,7 @@ export default function OrdersPage() {
   };
 
   const editTotal = (editForm.items || []).reduce((sum, i) => {
+    if (i.custom) return sum + (Number(i.unit_price) || 0) * i.quantity;
     const p = (products as ProductOpt[]).find(pr => String(pr.id) === String(i.product_id));
     return sum + (p ? p.price * i.quantity : 0);
   }, 0);
@@ -325,8 +335,8 @@ export default function OrdersPage() {
             <X className="w-4 h-4" />
           </button>
         )}
-        <button type="button" className="btn-primary shrink-0 p-2" onClick={openNewOrder} title="New Order" aria-label="New Order">
-          <Plus className="w-4 h-4" />
+        <button type="button" className="btn-primary shrink-0 flex items-center gap-1.5 text-sm py-2 px-3" onClick={openNewOrder}>
+          <Plus className="w-4 h-4" /> Record sale
         </button>
         <Link href="/daily-sales" className="btn-secondary shrink-0 flex items-center gap-1.5 text-xs py-2 px-3" title="Daily Sales Report">
           <BarChart2 className="w-4 h-4" />
@@ -427,11 +437,20 @@ export default function OrdersPage() {
             <div className="space-y-2">
               {editForm.items.map((it, idx) => (
                 <div key={idx} className="flex gap-2">
+                  {it.custom ? (
+                    <>
+                      <input aria-label={`Item ${idx + 1}`} className="form-input flex-1" value={it.description || ''}
+                        onChange={e => setEditForm(f => ({ ...f, items: (f.items || []).map((x, n) => n === idx ? { ...x, description: e.target.value } : x) }))} />
+                      <input aria-label={`Price of item ${idx + 1}`} inputMode="decimal" className="form-input w-28" value={it.unit_price || ''}
+                        onChange={e => setEditForm(f => ({ ...f, items: (f.items || []).map((x, n) => n === idx ? { ...x, unit_price: e.target.value } : x) }))} />
+                    </>
+                  ) : (
                   <select aria-label={`Item ${idx + 1}`} className="form-input flex-1" value={it.product_id}
                     onChange={e => setEditForm(f => ({ ...f, items: (f.items || []).map((x, n) => n === idx ? { ...x, product_id: e.target.value } : x) }))}>
                     <option value="">Choose a product</option>
                     {(products as ProductOpt[]).map(p => <option key={p.id} value={p.id}>{p.name} — GH₵ {Number(p.price).toFixed(2)}</option>)}
                   </select>
+                  )}
                   <input aria-label={`Quantity of item ${idx + 1}`} type="number" min={1} className="form-input w-24" value={it.quantity}
                     onChange={e => setEditForm(f => ({ ...f, items: (f.items || []).map((x, n) => n === idx ? { ...x, quantity: Math.max(1, parseInt(e.target.value, 10) || 1) } : x) }))} />
                   <button type="button" aria-label={`Remove item ${idx + 1}`} className="p-2 text-red-500 hover:bg-red-50 rounded-lg" disabled={(editForm.items || []).length === 1}
@@ -471,10 +490,11 @@ export default function OrdersPage() {
       </Modal>
 
       {/* New Order Modal */}
-      <Modal open={modal === 'add'} onClose={() => setModal(null)} title="Create Internal Order" size="lg">
+      <Modal open={modal === 'add'} onClose={() => setModal(null)} title="Record a sale" size="lg">
         {error && <div className="bg-red-50 text-red-700 px-3 py-2 rounded-lg text-sm mb-4">{error}</div>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-          <div className="sm:col-span-2"><label className="form-label">Customer Name *</label><input className="form-input" value={form.customer_name} onChange={e => setForm({...form,customer_name:e.target.value})} /></div>
+          <div><label className="form-label" htmlFor="sale-customer">Customer name</label><input id="sale-customer" className="form-input" placeholder="Walk-in customer" value={form.customer_name} onChange={e => setForm({...form,customer_name:e.target.value})} /></div>
+          <div><label className="form-label" htmlFor="sale-date">Date of sale</label><input id="sale-date" type="date" className="form-input" max={todayStr()} value={form.sale_date} onChange={e => setForm({...form,sale_date:e.target.value})} /></div>
           <div><label className="form-label">Email</label><input className="form-input" type="email" value={form.customer_email} onChange={e => setForm({...form,customer_email:e.target.value})} /></div>
           <div><label className="form-label">Phone</label><input className="form-input" value={form.customer_phone} onChange={e => setForm({...form,customer_phone:e.target.value})} /></div>
           <div className="sm:col-span-2"><label className="form-label">Delivery Address</label><input className="form-input" value={form.delivery_address} onChange={e => setForm({...form,delivery_address:e.target.value})} /></div>
@@ -510,11 +530,21 @@ export default function OrdersPage() {
         </div>
         <div className="border-t pt-4">
           <div className="flex items-center justify-between mb-3">
-            <h4 className="font-medium text-gray-800">Order Items</h4>
-            <button className="btn-secondary py-1 text-xs" onClick={addItem}><Plus className="w-3 h-3" />Add Item</button>
+            <h4 className="font-medium text-gray-800">Items sold</h4>
+            <div className="flex gap-2">
+              <button type="button" className="btn-secondary py-1 text-xs" onClick={addItem}><Plus className="w-3 h-3" />From products</button>
+              <button type="button" className="btn-secondary py-1 text-xs" onClick={addOther}><Plus className="w-3 h-3" />Other item</button>
+            </div>
           </div>
           <div className="space-y-2">
-            {form.items.map((item, i) => (
+            {form.items.map((item, i) => item.custom ? (
+              <div key={i} className="flex gap-2 items-center">
+                <input className="form-input flex-1" placeholder="What was sold, e.g. Banner printing" aria-label={`Item ${i + 1} name`} value={item.description || ''} onChange={e => updateItem(i, 'description', e.target.value)} />
+                <input className="form-input w-28" inputMode="decimal" placeholder="Price" aria-label={`Item ${i + 1} price`} value={item.unit_price ?? ''} onChange={e => updateItem(i, 'unit_price', e.target.value)} />
+                <input type="number" className="form-input w-20" min={1} aria-label={`Item ${i + 1} quantity`} value={item.quantity} onChange={e => updateItem(i,'quantity',parseInt(e.target.value))} />
+                {form.items.length > 1 && <button type="button" onClick={() => removeItem(i)} className="text-red-400 hover:text-red-600 px-1" aria-label={`Remove item ${i + 1}`}>✕</button>}
+              </div>
+            ) : (
               <div key={i} className="flex gap-2 items-center">
                 <select className="form-input flex-1" value={item.product_id} onChange={e => updateItem(i,'product_id',e.target.value)}>
                   <option value="">Select product or service</option>
@@ -529,7 +559,7 @@ export default function OrdersPage() {
         </div>
         <div className="flex gap-3 justify-end mt-6">
           <button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
-          <button className="btn-primary" onClick={createOrder} disabled={saving}>{saving ? 'Creating…' : 'Create Order'}</button>
+          <button className="btn-primary" onClick={createOrder} disabled={saving}>{saving ? 'Saving…' : 'Record sale'}</button>
         </div>
       </Modal>
 

@@ -86,6 +86,7 @@ export default function ExpensesPanel({ options, version, onChanged }: { options
                     {cat(row.category)} · {shortDate(row.date)} · {labelOf(options.methods, row.method)}
                     {row.branch_name && <> · {row.branch_name}</>} · by {row.recorded_by}
                   </p>
+                  {row.for && <p className="text-xs text-[#0D3B6E] mt-0.5">For {row.for.type}: {row.for.name}</p>}
                   {row.description && <p className="text-sm text-gray-600 mt-1">{row.description}</p>}
                 </div>
                 <p className="hidden sm:block font-semibold text-gray-900 whitespace-nowrap">{cedis(row.amount)}</p>
@@ -161,6 +162,7 @@ export default function ExpensesPanel({ options, version, onChanged }: { options
                     {cat(row.category)} · {shortDate(row.date)}{row.method && <> · {labelOf(options.methods, row.method)}</>}
                     {row.branch_name && <> · {row.branch_name}</>}{row.recorded_by && <> · by {row.recorded_by}</>}
                   </p>
+                  {row.for && <p className="text-xs text-[#0D3B6E] mt-0.5">For {row.for.type}: {row.for.name}</p>}
                 </div>
                 {row.has_receipt && (
                   <button onClick={() => openReceipt(row)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500" aria-label={`Receipt for ${row.title}`}><Paperclip className="w-4 h-4" /></button>
