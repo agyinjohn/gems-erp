@@ -439,9 +439,9 @@ export default function OrdersPage() {
                 <div key={idx} className="flex gap-2">
                   {it.custom ? (
                     <>
-                      <input aria-label={`Item ${idx + 1}`} className="form-input flex-1" value={it.description || ''}
+                      <input aria-label={`Item ${idx + 1}`} placeholder="What was sold" className="form-input flex-1" value={it.description || ''}
                         onChange={e => setEditForm(f => ({ ...f, items: (f.items || []).map((x, n) => n === idx ? { ...x, description: e.target.value } : x) }))} />
-                      <input aria-label={`Price of item ${idx + 1}`} inputMode="decimal" className="form-input w-28" value={it.unit_price || ''}
+                      <input aria-label={`Price of item ${idx + 1}`} placeholder="Price" inputMode="decimal" className="form-input w-28" value={it.unit_price || ''}
                         onChange={e => setEditForm(f => ({ ...f, items: (f.items || []).map((x, n) => n === idx ? { ...x, unit_price: e.target.value } : x) }))} />
                     </>
                   ) : (
@@ -459,7 +459,10 @@ export default function OrdersPage() {
               ))}
             </div>
             <div className="mt-2 flex items-center justify-between">
-              <button type="button" className="btn-secondary text-sm" onClick={() => setEditForm(f => ({ ...f, items: [...(f.items || []), { product_id: '', quantity: 1 }] }))}><Plus className="w-4 h-4" /> Add item</button>
+              <div className="flex gap-2">
+                <button type="button" className="btn-secondary text-sm" onClick={() => setEditForm(f => ({ ...f, items: [...(f.items || []), { product_id: '', quantity: 1 }] }))}><Plus className="w-4 h-4" /> Add item</button>
+                <button type="button" className="btn-secondary text-sm" onClick={() => setEditForm(f => ({ ...f, items: [...(f.items || []), { product_id: '', quantity: 1, custom: true, description: '', unit_price: '' }] }))}><Plus className="w-4 h-4" /> Other item</button>
+              </div>
               <span className="text-sm font-semibold">Total: GH₵ {editTotal.toFixed(2)}</span>
             </div>
           </div>
