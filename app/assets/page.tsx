@@ -71,6 +71,14 @@ function PresetModal({ open, onClose, presets, existing, onAdd, saving }: {
   );
 }
 
+/** Bought over a month ago: almost always paid for before GEMS was in use. */
+function defaultPaidWith(purchaseDate: string): 'owner' | 'cash' {
+  if (!purchaseDate) return 'cash';
+  const monthAgo = new Date();
+  monthAgo.setDate(monthAgo.getDate() - 30);
+  return purchaseDate < monthAgo.toISOString().slice(0, 10) ? 'owner' : 'cash';
+}
+
 export default function AssetsPage() {
   const [tab, setTab] = useState<'assets'|'categories'>('assets');
   const [assets, setAssets]         = useState<any[]>(() => apiCache.get('/assets') || []);
@@ -101,7 +109,7 @@ export default function AssetsPage() {
     name:'', category_id:'', description:'', purchase_date:'',
     purchase_value:'', condition:'good', status:'active',
     assigned_to:'', location_id:'', serial_number:'',
-    warranty_expiry:'', notes:'',
+    warranty_expiry:'', notes:'', paid_with:'',
   });
 
   const [catForm, setCatForm] = useState({ name:'', description:'' });
@@ -143,7 +151,7 @@ export default function AssetsPage() {
 
   const openAdd = () => {
     setSelected(null);
-    setForm({ name:'', category_id:'', description:'', purchase_date:'', purchase_value:'', condition:'good', status:'active', assigned_to:'', location_id:'', serial_number:'', warranty_expiry:'', notes:'' });
+    setForm({ name:'', category_id:'', description:'', purchase_date:'', purchase_value:'', condition:'good', status:'active', assigned_to:'', location_id:'', serial_number:'', warranty_expiry:'', notes:'', paid_with:'' });
     setModal('asset');
   };
 
@@ -155,15 +163,20 @@ export default function AssetsPage() {
       condition: a.condition, status: a.status, assigned_to: a.assigned_to?.id || '',
       location_id: a.location_id?.id || '', serial_number: a.serial_number || '',
       warranty_expiry: a.warranty_expiry?.split('T')[0] || '', notes: a.notes || '',
+      paid_with: a.paid_with || 'cash',
     });
     setModal('asset');
   };
+
+  // Until someone chooses, something bought over a month ago is taken to be
+  // already owned, so it does not come out of today's cash.
+  const paidWith = form.paid_with || defaultPaidWith(form.purchase_date);
 
   const saveAsset = async () => {
     if (!form.name.trim()) { toast.error('Asset name is required'); return; }
     setSaving(true);
     try {
-      const payload = { ...form, purchase_value: parseFloat(form.purchase_value) || 0 };
+      const payload = { ...form, purchase_value: parseFloat(form.purchase_value) || 0, paid_with: paidWith };
       if (selected) await api.put(`/assets/${selected.id}`, payload);
       else await api.post('/assets', payload);
       apiCache.invalidate('/assets');
@@ -456,6 +469,19 @@ export default function AssetsPage() {
           <div><label className="form-label">Serial Number</label><input className="form-input" value={form.serial_number} onChange={e => setForm({...form,serial_number:e.target.value})} placeholder="e.g. SN123456" /></div>
           <div><label className="form-label">Purchase Date</label><input type="date" className="form-input" value={form.purchase_date} onChange={e => setForm({...form,purchase_date:e.target.value})} /></div>
           <div><label className="form-label">Purchase Value (GHS)</label><input type="number" className="form-input" value={form.purchase_value} onChange={e => setForm({...form,purchase_value:e.target.value})} /></div>
+          <div className="sm:col-span-2">
+            <label htmlFor="asset-paid-with" className="form-label">How was it paid for?</label>
+            <select id="asset-paid-with" className="form-input" value={paidWith} onChange={e => setForm({...form, paid_with: e.target.value})}>
+              <option value="cash">Paid from Cash &amp; Bank now</option>
+              <option value="credit">Bought on credit (we owe the supplier)</option>
+              <option value="owner">Already owned, or paid by the owner</option>
+            </select>
+            <p className="text-xs text-gray-500 mt-1">
+              {paidWith === 'owner' ? 'Recorded as capital the owner put in. Your cash balance is not touched.'
+                : paidWith === 'credit' ? 'Added to what you owe suppliers (Payables).'
+                : 'Taken out of your Cash & Bank balance.'}
+            </p>
+          </div>
           <div><label className="form-label">Condition</label>
             <select className="form-input" value={form.condition} onChange={e => setForm({...form,condition:e.target.value})}>
               {['excellent','good','fair','poor'].map(c => <option key={c} value={c}>{c}</option>)}
