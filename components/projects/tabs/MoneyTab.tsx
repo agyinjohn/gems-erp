@@ -76,7 +76,7 @@ export default function MoneyTab({
               </dd>
             </div>
           </dl>
-          {(fin?.budget ?? 0) > 0 && (
+          {fin && (fin.budget ?? 0) > 0 && (
             <div className="mt-4">
               <div className="flex justify-between text-xs text-gray-400 mb-1">
                 <span>Spent vs budget</span>
