@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import ShareServicesPage from '@/components/services/ShareServicesPage';
 import { Modal, EmptyState, Spinner, ConfirmDialog, ResponsiveTable, RowActions, toast } from '@/components/ui';
 import {
   Plus, Search, Tag, Paperclip, EyeOff, Eye, Layers, X,
@@ -115,7 +116,7 @@ const EMPTY: FormState = {
 };
 
 export default function OfferingsPage() {
-  const { can } = useAuth();
+  const { can, tenant } = useAuth();
   const mayAdd = can('inventory', 'create', ['branch_manager']);
   const mayEdit = can('inventory', 'edit', ['branch_manager']);
   const mayDelete = can('inventory', 'delete', []);
@@ -339,6 +340,7 @@ export default function OfferingsPage() {
     >
       <div className="space-y-5">
 
+        <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1 w-fit">
           {([['service', 'Services', Tag], ['bundle', 'Solutions', Layers]] as const).map(([k, label, Icon]) => (
             <button key={k} type="button" onClick={() => { setTab(k); setTypeFilter(''); }}
@@ -351,6 +353,8 @@ export default function OfferingsPage() {
               }`}>{all.filter(x => (x.item_type || 'product') === k).length}</span>
             </button>
           ))}
+        </div>
+          <ShareServicesPage slug={tenant?.slug} businessName={tenant?.business_name} />
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

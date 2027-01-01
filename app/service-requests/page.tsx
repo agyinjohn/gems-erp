@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import ShareServicesPage from '@/components/services/ShareServicesPage';
 import { toast } from '@/components/ui';
 import {
   RefreshCw, FileText, ClipboardList, ExternalLink, Copy, Filter, Clock, Hammer, AlertTriangle,
@@ -62,7 +63,7 @@ const label = (s: string) => (s || '').replace(/_/g, ' ').replace(/\b\w/g, c => 
 const money = (n: number) => `GHS ${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function ServiceRequestsPage() {
-  const { user } = useAuth();
+  const { user, tenant } = useAuth();
   const [rows, setRows] = useState<Req[]>([]);
   const [profiles, setProfiles] = useState<TypeProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -150,6 +151,11 @@ export default function ServiceRequestsPage() {
       allowedRoles={['platform_admin', 'business_owner', 'branch_manager', 'sales_staff']}
     >
       <div className="space-y-5">
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-500">Clients send requests from your services page. Share its link or QR code to get more.</p>
+          <ShareServicesPage slug={tenant?.slug} businessName={tenant?.business_name} />
+        </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
