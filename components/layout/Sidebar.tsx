@@ -186,6 +186,7 @@ const navGroups = [
   {
     label: 'Settings',
     items: [
+      { href: '/settings', label: 'Company settings', icon: Settings, roles: ['business_owner'], permission: null },
       { href: '/store-settings', label: 'Online Store', icon: ShoppingBag, roles: ['business_owner', 'branch_manager'], permission: 'branches.manage' },
       { href: '/messaging', label: 'Messaging', icon: MessageSquare, roles: ['business_owner', 'branch_manager'], permission: null },
       { href: '/branches', label: 'Branches', icon: Store, roles: ['business_owner'], permission: 'branches.manage' },
